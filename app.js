@@ -356,7 +356,7 @@
     }
     if (!safeLink(d.image)) return;
     const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
-    const img = new Image(); img.className = cls; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+    const img = new Image(); img.className = cls; img.alt = ''; img.decoding = 'async';
     img.onload = () => { if (img.naturalWidth < 120) return; el.innerHTML = ''; el.appendChild(img); const c = document.createElement('a'); c.className = 'pcredit'; c.href = d.url || el.dataset.url; c.target = '_blank'; c.rel = 'noopener nofollow'; c.textContent = 'Bild: ' + domainOf(d.url || el.dataset.url); if (kind !== 'ex') el.appendChild(c); el.classList.add('has'); };
     img.src = '/api/img?url=' + enc(d.image);
   }
