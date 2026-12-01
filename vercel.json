@@ -1,5 +1,7 @@
 {
   "functions": {
-    "api/places.js": { "maxDuration": 60 }
+    "api/places.js": { "maxDuration": 60 },
+    "api/preview.js": { "maxDuration": 30 },
+    "api/img.js": { "maxDuration": 15 }
   }
 }

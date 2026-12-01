@@ -104,7 +104,7 @@
   let items = {};
   let lastJson = '';
   let busy = 0;
-  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', foodCuisine: 'all', adult: 'all', q: { food: '', adult: '', shop: '', club: '' }, shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
+  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', foodCuisine: 'all', adult: 'all', q: { food: '', adult: '', shop: '', club: '', plan: '' }, shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
   if (!DAYS[ui.day]) ui.day = 'fri';
 
   // ---------- Helfer ----------
@@ -337,9 +337,18 @@
   function pvApply(el, d) {
     if (el.dataset.pvDone) return; el.dataset.pvDone = '1';
     const kind = el.dataset.pv;
+    if (kind === 'menu' || kind === 'menu-s') {
+      const isMenu = (d.menuItems || []).length; const rows = isMenu ? d.menuItems : (d.ticketItems || []);
+      if (!rows.length) { el.remove(); return; }
+      const src = isMenu ? d.menu : d.tickets; const n = kind === 'menu-s' ? 3 : 5;
+      const row = (r) => `<div class="mrow"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`;
+      el.innerHTML = `<div class="mhead">${ic(isMenu ? 'utensils' : 'ticket')}${isMenu ? 'Aus der Speisekarte' : 'Preise laut Website'}<a href="${esc(safeHttp(src))}" target="_blank" rel="noopener nofollow">ganz ansehen ↗</a></div>${rows.slice(0, n).map(row).join('')}${rows.length > n && kind === 'menu' ? `<details><summary>${rows.length - n} weitere</summary>${rows.slice(n).map(row).join('')}</details>` : ''}`;
+      el.classList.add('has');
+      return;
+    }
     if (kind === 'links') {
       const b = [];
-      if (safeHttp(d.menu)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.menu)}">${ic('utensils')}Speisekarte</a>`);
+      if (safeHttp(d.menu)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.menu)}">${ic('utensils')}Speisekarte${d.menuPdf ? ' (PDF)' : ''}</a>`);
       if (safeHttp(d.tickets)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.tickets)}">${ic('ticket')}Tickets & Preise</a>`);
       if (safeHttp(d.reserve) && d.reserve !== d.tickets) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.reserve)}">${ic('calendar-days')}Reservieren</a>`);
       el.innerHTML = b.join('');
@@ -349,7 +358,7 @@
     const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
     const img = new Image(); img.className = cls; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
     img.onload = () => { if (img.naturalWidth < 120) return; el.innerHTML = ''; el.appendChild(img); const c = document.createElement('a'); c.className = 'pcredit'; c.href = d.url || el.dataset.url; c.target = '_blank'; c.rel = 'noopener nofollow'; c.textContent = 'Bild: ' + domainOf(d.url || el.dataset.url); if (kind !== 'ex') el.appendChild(c); el.classList.add('has'); };
-    img.src = d.image;
+    img.src = '/api/img?url=' + enc(d.image);
   }
   const pvObs = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => ents.forEach((e) => { if (!e.isIntersecting) return; pvObs.unobserve(e.target); const el = e.target; pvGet(el.dataset.url).then((d) => pvApply(el, d)); }), { rootMargin: '300px' }) : null;
   function pvScan(root) {
@@ -447,23 +456,27 @@
   // ---------- Render: Tagesplan ----------
   function renderDay() {
     $('day-btns').innerHTML = Object.entries(DAYS).map(([k, d]) => `<button class="day" aria-pressed="${k === ui.day}" onclick="setDay('${k}')"><div class="dn">${d.short} ${d.dn}.</div><div class="dl">${d.label}</div><span class="ds">${esc(d.sub)}</span></button>`).join('');
-    const d = DAYS[ui.day]; const stops = dayStops(ui.day); const now = amsNowMin();
+    const d = DAYS[ui.day]; const now = amsNowMin();
+    const pq = (ui.q.plan || '').trim().toLowerCase();
+    const stops = pq ? allStops().filter((s) => pq.split(/\s+/).every((w) => (hay(s) + ' ' + DAYS[s.day].label + ' ' + s.time).toLowerCase().includes(w))) : dayStops(ui.day);
     const nextId = (allStops().find((s) => stopMin(s) > now) || {}).id;
     const walk = stops.length > 1 ? 'https://www.google.com/maps/dir/' + stops.map((s) => enc(s.q || s.name)).join('/') : '';
-    let html = `<div class="dayhead"><div><h2 class="h2">${esc(d.label)}, ${d.dn}. Dezember</h2><p class="lead" style="margin:0">${esc(d.title)}</p></div>
+    let html = pq ? `<div class="dayhead"><div><h2 class="h2">Suche im Plan</h2><p class="lead" style="margin:0">${stops.length} Treffer an allen Tagen</p></div></div>` : `<div class="dayhead"><div><h2 class="h2">${esc(d.label)}, ${d.dn}. Dezember</h2><p class="lead" style="margin:0">${esc(d.title)}</p></div>
       <div class="row">${walk ? `<a class="btn" target="_blank" rel="noopener" href="${esc(walk)}">${ic('route')}Tagesroute</a>` : ''}<button class="btn" onclick="downloadIcs('${ui.day}')">${ic('download')}Kalender</button></div></div>`;
+    if (pq) html = html.replace(/<div class="row">[\s\S]*$/, '');
     html += '<div class="stops">';
-    if (!stops.length) html += '<div class="empty" style="margin-top:16px">Noch keine Stopps für diesen Tag.</div>';
+    if (!stops.length) html += `<div class="empty" style="margin-top:16px">${pq ? 'Nichts im Plan gefunden.' : 'Noch keine Stopps für diesen Tag.'}</div>`;
     stops.forEach((s, i) => {
-      const prev = stops[i - 1];
+      const prev = pq ? null : stops[i - 1];
       html += `<article class="stop ${s.id === nextId ? 'now' : ''}" id="card-${s.id}">
         <div><div class="time">${esc(s.time)}</div><div class="idx">${i + 1}</div></div>
         <div>
           <div class="body"><div>
             <h4>${esc(s.name)}</h4>
-            <div class="meta">${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}</div>
+            <div class="meta">${pq ? `<span class="chip price">${esc(DAYS[s.day].short + ' ' + DAYS[s.day].dn + '.')}</span>` : ''}${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}</div>
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
+            ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
             ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
           </div>${photo(s, 'thumb') || (siteOf(s) ? `<div class="thumbw pvthumb" data-pv="thumb" data-url="${esc(siteOf(s))}"></div>` : '')}</div>
           ${socialBar(s, 'plan')}
@@ -496,6 +509,7 @@
         ${sub}
         ${s.priceSrc ? `<div class="src" style="margin:0">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
         ${s.desc ? `<p class="d">${esc(s.desc)}</p>` : '<p class="d"></p>'}
+        ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
         ${socialBar(s, mapKey)}
       </div>
     </article>`;
@@ -673,7 +687,7 @@
     return maps[k];
   }
   function pointsFor(k) {
-    if (k === 'plan') return dayStops(ui.day).map((s, i) => ({ it: s, label: String(i + 1), color: '#D2001F' }));
+    if (k === 'plan') { const pq = (ui.q.plan || '').trim().toLowerCase(); const st = pq ? allStops().filter((s) => pq.split(/\s+/).every((w) => (hay(s) + ' ' + DAYS[s.day].label + ' ' + s.time).toLowerCase().includes(w))) : dayStops(ui.day); return st.map((s, i) => ({ it: s, label: String(i + 1), color: '#D2001F' })); }
     if (k === 'food') return filteredFood().map((s) => ({ it: s, label: '•', color: FOOD_COL[s.cat] || '#D2001F' }));
     return filteredAdult().map((s) => ({ it: s, label: 'R', color: '#9D174D' })).concat(filteredShops().map((s) => ({ it: s, label: 'C', color: '#13804B' })))
       .concat(filteredClubs().map((s) => ({ it: s, label: s.age === '21plus' ? '21' : '18', color: s.age === '21plus' ? '#141414' : '#7C3AED' })));
@@ -807,6 +821,7 @@
       return `<div class="exitem ${st.sel === i ? 'sel' : ''} ${web ? 'hasweb' : ''}" id="ex-${g}-${i}">${web ? `<div class="exthumb" data-pv="ex" data-url="${esc(web)}"></div>` : ''}<div class="exbody"><b>${esc(it[0])}</b>
         <div class="exm">${esc([kindLabel(g, it[1]), cu, it[5] || dname].filter(Boolean).join(' · '))}</div>
         ${it[6] ? `<div class="exm">${ic('clock')} ${esc(it[6])}</div>` : ''}
+        ${web ? `<div class="menuex small-m" data-pv="menu-s" data-url="${esc(web)}"></div>` : ''}
         <div class="row"><button class="btn sm" onclick="exFocus('${g}',${i})">${ic('map-pin')}Karte</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(gSearch(it[0] + ', ' + (it[5] || '') + ' Amsterdam'))}">${ic('external-link')}Maps</a>${webBtns(web)}<button class="btn sm red" onclick="exAdd('${g}',${i})">${ic('plus')}Zur Crew-Liste</button></div></div></div>`;
     }).join('') || '<div class="empty">Nichts gefunden.</div>';
     $('ex-' + g + '-more').hidden = res.length <= st.limit;
@@ -927,7 +942,7 @@
   }
   ['calc-swing', 'calc-student', 'calc-coffeeshop', 'calc-clubs'].forEach((id) => $(id).addEventListener('change', renderBudgetChart));
   $('calc-food').addEventListener('input', renderBudgetChart);
-  ['food', 'adult', 'shop', 'club'].forEach((k) => $('q-' + k).addEventListener('input', (e) => { ui.q[k] = e.target.value; if (k === 'food') renderFood(); else renderNight(); refreshMaps(); pvScan(); }));
+  ['food', 'adult', 'shop', 'club', 'plan'].forEach((k) => $('q-' + k).addEventListener('input', (e) => { ui.q[k] = e.target.value; if (k === 'food') renderFood(); else if (k === 'plan') renderDay(); else renderNight(); refreshMaps(); pvScan(); }));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); rebuildCharts(); });
   fetch('images/hero.json').then((r) => (r.ok ? r.json() : null)).then((hc) => { if (!hc) return; $('hero-credit').textContent = String(hc.text || ''); if (safeLink(hc.link)) $('hero-credit').href = hc.link; }).catch(() => {});
 
