@@ -315,3 +315,22 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 .tabsec { animation: fade .25s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tabsec { animation: none; } * { scroll-behavior: auto !important; } }
+
+/* ---------- Entdecken (OpenStreetMap) ---------- */
+.search { width: 100%; min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 16px; background: var(--paper); margin-bottom: 4px; }
+.search:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+.exgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+.exgrid .mapbox { height: 560px; position: sticky; top: 70px; }
+.exstatus { font-size: 13px; font-weight: 700; color: var(--ink-3); margin-bottom: 8px; }
+.exlist { display: grid; gap: 8px; }
+.exitem { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; background: var(--paper); }
+.exitem.sel { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.exitem b { font-size: 15px; }
+.exitem .exm { font-size: 12.5px; color: var(--ink-3); }
+.exitem .row { gap: 6px; }
+.marker-cluster-small, .marker-cluster-medium, .marker-cluster-large { background-color: rgba(210,0,31,.25) !important; }
+.marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div { background-color: rgba(210,0,31,.85) !important; color: #fff !important; font-weight: 800; }
+.dot-pin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.chip.star { background: var(--warn-soft); color: var(--warn); }
+@media (max-width: 760px) { .exgrid { grid-template-columns: minmax(0, 1fr); } .exgrid .mapbox { height: 320px; position: static; } }
+.explore { margin-top: 44px; }

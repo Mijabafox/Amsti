@@ -8,11 +8,14 @@
   <meta name="theme-color" content="#1B2A3A" />
   <link rel="preload" href="vendor/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="vendor/MarkerCluster.css" />
+  <link rel="stylesheet" href="vendor/MarkerCluster.Default.css" />
   <link rel="stylesheet" href="styles.css" />
   <script>try { var t = localStorage.getItem('ams_theme'); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}</script>
   <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
   <script defer src="/_vercel/insights/script.js"></script>
   <script src="vendor/leaflet.js"></script>
+  <script src="vendor/leaflet.markercluster.js"></script>
   <script src="vendor/chart.umd.js"></script>
 </head>
 <body>
@@ -96,6 +99,22 @@
       <div class="mapblock" data-mapblock="food"></div>
       <div class="cards" id="food-grid"></div>
       <button class="btn dashed" onclick="editItem('food')"><svg class="ic"><use href="#i-plus"/></svg>Food-Spot hinzufügen</button>
+
+      <div class="section explore" id="explore-food">
+        <h2 class="h2">Alle Restaurants in Amsterdam</h2>
+        <p class="lead">Tausende Restaurants und Imbisse aus OpenStreetMap. Mit «Zur Crew-Liste» übernehmt ihr einen Spot oben in eure Auswahl.</p>
+        <div class="panel soft" style="margin-bottom:14px">
+          <input class="search" id="ex-food-q" type="search" placeholder="Suchen, z. B. Pizza, Wagamama, Damrak …" aria-label="Suchen" />
+          <div class="flabel">Art</div><div class="filters" id="ex-food-kind"></div>
+          <div class="flabel" id="ex-food-cuisine-l">Küche</div><div class="filters" id="ex-food-cuisine"></div>
+          <div class="flabel">Stadtteil</div><div class="filters" id="ex-food-district"></div>
+        </div>
+        <div class="exgrid">
+          <div class="mapbox" id="exmap-food"></div>
+          <div><div class="exstatus" id="ex-food-status">Wird geladen …</div><div class="exlist" id="ex-food-list"></div><button class="btn" id="ex-food-more" hidden style="width:100%;margin-top:8px">Mehr anzeigen</button></div>
+        </div>
+        <p class="small muted" style="margin-top:8px">Daten © OpenStreetMap-Mitwirkende (ODbL), täglich aktualisiert. Öffnungszeiten können veraltet sein.</p>
+      </div>
     </section>
 
     <!-- NIGHT -->
@@ -135,6 +154,23 @@
         <div class="filters" id="club-filters" style="margin-bottom:14px"></div>
         <div class="cards" id="clubs-grid"></div>
         <button class="btn dashed" onclick="editItem('club')"><svg class="ic"><use href="#i-plus"/></svg>Club hinzufügen</button>
+      </div>
+
+
+      <div class="section explore" id="explore-night">
+        <h2 class="h2">Alles im Nachtleben</h2>
+        <p class="lead">Alle Clubs, Coffeeshops, Smart- und Headshops, Erotikshops, Stripclubs und Bordelle in Amsterdam laut OpenStreetMap. Alles nur ab 18, manche Clubs ab 21.</p>
+        <div class="panel soft" style="margin-bottom:14px">
+          <input class="search" id="ex-night-q" type="search" placeholder="Suchen, z. B. Pizza, Wagamama, Damrak …" aria-label="Suchen" />
+          <div class="flabel">Art</div><div class="filters" id="ex-night-kind"></div>
+          <div class="flabel" id="ex-night-cuisine-l">Küche</div><div class="filters" id="ex-night-cuisine"></div>
+          <div class="flabel">Stadtteil</div><div class="filters" id="ex-night-district"></div>
+        </div>
+        <div class="exgrid">
+          <div class="mapbox" id="exmap-night"></div>
+          <div><div class="exstatus" id="ex-night-status">Wird geladen …</div><div class="exlist" id="ex-night-list"></div><button class="btn" id="ex-night-more" hidden style="width:100%;margin-top:8px">Mehr anzeigen</button></div>
+        </div>
+        <p class="small muted" style="margin-top:8px">Daten © OpenStreetMap-Mitwirkende (ODbL), täglich aktualisiert. Öffnungszeiten können veraltet sein.</p>
       </div>
 
       <div class="section">

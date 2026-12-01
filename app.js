@@ -9,10 +9,10 @@
     mon: { label: 'Montag', short: 'Mo', date: '2026-12-07', dn: '7', sub: 'Jordaan & Abreise', title: 'Check-out, Jordaan & Heimreise' }
   };
   const LEGACY_AREAS = [['centrum', 'Innenstadt & Jordaan'], ['depijp', 'De Pijp'], ['noord', 'Noord / NDSM'], ['west', 'West / Oud-West']];
-  const ADULT_KINDS = [['all', 'Alle'], ['fenster', 'Fenster'], ['show', 'Shows'], ['museum', 'Museen'], ['shop', 'Shops'], ['info', 'Infos']];
-  const ADULT_ICON = { fenster: 'info', show: 'sparkles', museum: 'ticket', shop: 'star', info: 'info' };
+  const ADULT_KINDS = [['all', 'Alle'], ['fenster', 'Fenster'], ['show', 'Shows'], ['strip', 'Stripclubs'], ['bordell', 'Bordelle'], ['museum', 'Museen'], ['shop', 'Erotikshops'], ['info', 'Infos']];
+  const ADULT_ICON = { fenster: 'info', show: 'sparkles', strip: 'music', bordell: 'building-2', museum: 'ticket', shop: 'star', info: 'info' };
   const FOOD_CATS = [['all', 'Alle'], ['streetfood', 'Streetfood unter 15 €'], ['sitdown', 'Sit-down 15–25 €'], ['brunch', 'Brunch & Süsses']];
-  const SHOP_CATS = [['all', 'Alle'], ['lounge', 'Lounge zum Chillen'], ['quality', 'Top-Qualität']];
+  const SHOP_CATS = [['all', 'Alle'], ['lounge', 'Lounge zum Chillen'], ['quality', 'Top-Qualität'], ['smart', 'Smart- & Headshops']];
   const CLUB_AGES = [['all', 'Alle'], ['18plus', 'Sicher ab 18'], ['21plus', 'Erst ab 21']];
   const HOTEL = { lat: 52.3869, lng: 4.8530, q: 'ibis Amsterdam City West, Transformatorweg 36, 1014 AK Amsterdam' };
   const BUDGET_CATS = [['transit', 'ÖPNV'], ['tickets', 'Tickets & Attraktionen'], ['food', 'Essen & Snacks'], ['shop', 'Coffeeshops'], ['night', 'Clubs & Drinks'], ['other', 'Sonstiges']];
@@ -246,14 +246,14 @@
   }
 
   // ---------- Bearbeiten ----------
-  async function editItem(type, id) {
+  async function editItem(type, id, preset) {
     if (!(await askName(false))) return;
     const old = id ? items[id] : null;
     const spec = FORMS[type];
     if (type === 'budget') spec.fields[4].options = [['', '– noch offen –']].concat(members().map((m) => [m.id, m.name]));
     if (type === 'food') { spec.fields[1].options = areaOpts(); spec.fields[2].options = [['', '– keine –']].concat(cuisineOpts()); }
     const defaults = { day: ui.day, kind: ui.adult !== 'all' ? ui.adult : 'museum', cuisine: ui.foodCuisine !== 'all' ? ui.foodCuisine : '', area: type === 'food' ? (ui.foodArea !== 'all' ? ui.foodArea : (areaOpts()[0] || [''])[0]) : '', cat: type === 'food' ? 'streetfood' : type === 'shop' ? 'lounge' : type === 'budget' ? 'other' : '', age: '18plus', mode: 'pp', paidBy: '' };
-    const start = old && type === 'budget' ? Object.assign({}, old, { amount: String(old.amount).replace('.', ',') }) : (old || defaults);
+    const start = old && type === 'budget' ? Object.assign({}, old, { amount: String(old.amount).replace('.', ',') }) : (old || Object.assign({}, defaults, preset || {}));
     const v = await openForm((old ? spec.title + ' bearbeiten' : spec.title + ' hinzufügen'), spec.fields, start);
     if (!v) return;
     if (type === 'budget') {
@@ -263,11 +263,12 @@
     }
     if ('img' in v && v.img && !safeImg(v.img)) { toast('Foto-Link muss mit https:// beginnen'); v.img = ''; }
     if (old && 'img' in v && v.img !== old.img) { v.imgCredit = ''; v.imgLink = ''; }
-    const item = Object.assign({}, old || { id: rid(type.slice(0, 2)), type }, v, { by: me.name });
+    const item = Object.assign({}, old || Object.assign({ id: rid(type.slice(0, 2)), type }, preset || {}), v, { by: me.name });
     if (type === 'check') { item.done = old ? !!old.done : false; item.order = old ? old.order : Date.now(); item.by = old ? old.by : ''; }
     if (['member', 'budget', 'info', 'area', 'cuisine'].includes(type)) item.order = old && old.order ? old.order : Date.now();
     if ((type === 'area' || type === 'cuisine') && !item.key) item.key = item.id;
-    if ('q' in v && (!old || old.q !== v.q || old.lat == null)) {
+    const ref = old || preset;
+    if ('q' in v && (!ref || ref.q !== v.q || ref.lat == null)) {
       toast('Suche Ort…');
       const pos = await geocode(v.q);
       if (pos) { item.lat = pos.lat; item.lng = pos.lng; }
@@ -447,7 +448,7 @@
     return `<article class="card ${s.age === '21plus' ? 'warn' : ''}" id="card-${s.id}">
       ${photo(s, 'cimg') || `<div class="cband" style="background:${color}"></div>`}
       <div class="cb">
-        <div class="meta" style="margin:0">${chips}</div>
+        <div class="meta" style="margin:0">${chips}${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</div>
         <h3>${esc(s.name)}</h3>
         ${sub}
         ${s.priceSrc ? `<div class="src" style="margin:0">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
@@ -634,7 +635,7 @@
   }
   function drawMap(k) {
     const M = getMap(k); if (!M) return;
-    const pts = pointsFor(k).filter((p) => typeof p.it.lat === 'number' && typeof p.it.lng === 'number');
+    const pts = pointsFor(k).map((p) => { if (typeof p.it.lat === 'number') return p; const c = osmCoords(p.it.name); return c ? Object.assign({}, p, { it: Object.assign({}, p.it, c) }) : null; }).filter(Boolean);
     M.layer.clearLayers(); M.markers = {};
     pts.forEach((p) => {
       const sel = ui.sel[k] === p.it.id;
@@ -675,6 +676,125 @@
     drawMap(ui.tab);
   }
 
+
+  // ---------- Entdecken (OpenStreetMap) ----------
+  const CUISINE_DE = { italian: 'Italienisch', pizza: 'Pizza', chinese: 'Chinesisch', japanese: 'Japanisch', sushi: 'Sushi', ramen: 'Ramen', noodle: 'Nudeln', thai: 'Thai', indian: 'Indisch', indonesian: 'Indonesisch', surinamese: 'Surinamisch', dutch: 'Holländisch', regional: 'Regional', french: 'Französisch', burger: 'Burger', steak_house: 'Steak', mexican: 'Mexikanisch', greek: 'Griechisch', turkish: 'Türkisch', lebanese: 'Libanesisch', middle_eastern: 'Orientalisch', kebab: 'Kebab', vietnamese: 'Vietnamesisch', korean: 'Koreanisch', argentinian: 'Argentinisch', spanish: 'Spanisch', tapas: 'Tapas', seafood: 'Fisch & Meeresfrüchte', fish: 'Fisch', fish_and_chips: 'Fish & Chips', vegan: 'Vegan', vegetarian: 'Vegetarisch', sandwich: 'Sandwiches', breakfast: 'Frühstück', chicken: 'Chicken', ice_cream: 'Eis', asian: 'Asiatisch', international: 'International', american: 'Amerikanisch', ethiopian: 'Äthiopisch', moroccan: 'Marokkanisch', portuguese: 'Portugiesisch', falafel: 'Falafel', bagel: 'Bagels', dumpling: 'Dumplings', crepe: 'Crêpes', pancake: 'Pfannkuchen', frites: 'Pommes', fries: 'Pommes', friture: 'Pommes', coffee_shop: 'Café', caribbean: 'Karibisch', peruvian: 'Peruanisch', brazilian: 'Brasilianisch', georgian: 'Georgisch', israeli: 'Israelisch', persian: 'Persisch', pakistani: 'Pakistanisch', nepalese: 'Nepalesisch', tibetan: 'Tibetisch', cantonese: 'Kantonesisch', chicken_wings: 'Chicken Wings', poke: 'Poké', bubble_tea: 'Bubble Tea', donut: 'Donuts', waffle: 'Waffeln', hot_dog: 'Hot Dogs', bbq: 'BBQ', grill: 'Grill', german: 'Deutsch', belgian: 'Belgisch', british: 'Britisch', irish: 'Irisch', local: 'Lokal', salad: 'Salate', soup: 'Suppen', cake: 'Kuchen' };
+  const TO_CREW_CUISINE = { steak_house: 'steak', ramen: 'ramen', noodle: 'ramen', dutch: 'traditionell', regional: 'traditionell', burger: 'burger', american: 'burger', chinese: 'asiatisch', japanese: 'asiatisch', thai: 'asiatisch', asian: 'asiatisch', sushi: 'asiatisch', vietnamese: 'asiatisch', korean: 'asiatisch', dumpling: 'asiatisch', cantonese: 'asiatisch', surinamese: 'suriname', indonesian: 'suriname', italian: 'italienisch', pizza: 'italienisch', lebanese: 'orientalisch', middle_eastern: 'orientalisch', turkish: 'orientalisch', kebab: 'orientalisch', falafel: 'orientalisch', breakfast: 'brunch', coffee_shop: 'brunch', pancake: 'brunch', frites: 'snacks', fries: 'snacks', friture: 'snacks', cake: 'suesses', donut: 'suesses', ice_cream: 'suesses' };
+  const EX_KINDS = { food: [['all', 'Alle'], ['restaurant', 'Restaurants'], ['imbiss', 'Imbiss & Take-away']], night: [['all', 'Alle'], ['club', 'Clubs'], ['coffeeshop', 'Coffeeshops'], ['smart', 'Smart- & Headshops'], ['erotik', 'Erotikshops'], ['strip', 'Stripclubs'], ['bordell', 'Bordelle']] };
+  const EX_COL = { restaurant: '#D2001F', imbiss: '#E8A317', club: '#7C3AED', coffeeshop: '#13804B', smart: '#0E7490', erotik: '#9D174D', strip: '#BE185D', bordell: '#831843' };
+  const ex = {};
+  function osmCoords(name) {
+    const n = String(name || '').toLowerCase().trim(); if (!n) return null;
+    for (const g of ['food', 'night']) {
+      const d = ex[g] && ex[g].data; if (!d) continue;
+      if (!d.byName) { d.byName = {}; d.items.forEach((it) => { const k = it[0].toLowerCase(); if (!d.byName[k]) d.byName[k] = it; }); }
+      const hit = d.byName[n] || d.byName[n.replace(/ amsterdam$/, '')] || d.byName[n.replace(/ smartshop$/, '')];
+      if (hit) return { lat: hit[3], lng: hit[4] };
+    }
+    return null;
+  }
+  const cuisineLabel = (c) => CUISINE_DE[c] || (c ? c.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase()) : '');
+  const cuisinesOf = (it) => String(it[2] || '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const kindLabel = (g, k) => (EX_KINDS[g].find((x) => x[0] === k) || ['', ''])[1];
+
+  async function initExplorer(g) {
+    if (ex[g]) { if (ex[g].map) setTimeout(() => ex[g].map.invalidateSize(), 30); return; }
+    const st = ex[g] = { data: null, kind: 'all', cuisine: 'all', district: 'all', q: '', limit: 30, sel: null, sig: '' };
+    $('ex-' + g + '-q').addEventListener('input', (e) => { st.q = e.target.value; st.limit = 30; renderEx(g); });
+    $('ex-' + g + '-more').onclick = () => { st.limit += 30; renderEx(g); };
+    if (g === 'night') { $('ex-night-cuisine-l').hidden = true; $('ex-night-cuisine').hidden = true; $('ex-night-q').placeholder = 'Suchen, z. B. Bulldog, Club, Damrak …'; }
+    try {
+      const r = await fetch('/api/places?group=' + g);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
+      st.data = j;
+    } catch (e) { $('ex-' + g + '-status').textContent = 'Konnte nicht geladen werden: ' + e.message; delete ex[g]; return; }
+    const el = $('exmap-' + g);
+    if (window.L && el) {
+      st.map = L.map(el, { scrollWheelZoom: false }).setView([52.372, 4.89], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(st.map);
+      st.cluster = L.markerClusterGroup ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, showCoverageOnHover: false }) : L.layerGroup();
+      st.map.addLayer(st.cluster);
+    }
+    renderEx(g);
+    refreshMaps();
+  }
+  function exFiltered(g, skip) {
+    const st = ex[g]; const q = st.q.trim().toLowerCase();
+    return st.data.items.map((it, i) => [it, i]).filter(([it]) => (skip === 'kind' || st.kind === 'all' || it[1] === st.kind)
+      && (skip === 'cuisine' || st.cuisine === 'all' || cuisinesOf(it).includes(st.cuisine))
+      && (skip === 'district' || st.district === 'all' || String(it[8]) === st.district)
+      && (!q || (it[0] + ' ' + it[5] + ' ' + cuisinesOf(it).map(cuisineLabel).join(' ') + ' ' + kindLabel(g, it[1])).toLowerCase().includes(q)));
+  }
+  function counts(arr, fn) { const m = {}; arr.forEach(([it]) => fn(it).forEach((k) => { m[k] = (m[k] || 0) + 1; })); return m; }
+  function renderEx(g) {
+    const st = ex[g]; if (!st || !st.data) return;
+    const kc = counts(exFiltered(g, 'kind'), (it) => [it[1]]);
+    $('ex-' + g + '-kind').innerHTML = EX_KINDS[g].filter(([k]) => k === 'all' || kc[k]).map(([k, l]) => `<button class="fbtn" aria-pressed="${k === st.kind}" onclick="setEx('${g}','kind','${k}')">${esc(l)}${k !== 'all' ? ' · ' + kc[k] : ''}</button>`).join('');
+    if (g === 'food') {
+      const cc = counts(exFiltered(g, 'cuisine'), cuisinesOf);
+      const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 28);
+      if (st.cuisine !== 'all' && !top.find((x) => x[0] === st.cuisine)) top.push([st.cuisine, cc[st.cuisine] || 0]);
+      $('ex-food-cuisine').innerHTML = `<button class="fbtn" aria-pressed="${st.cuisine === 'all'}" onclick="setEx('food','cuisine','all')">Alle</button>` + top.map(([k, n]) => `<button class="fbtn" aria-pressed="${k === st.cuisine}" onclick="setEx('food','cuisine','${esc(k)}')">${esc(cuisineLabel(k))} · ${n}</button>`).join('');
+    }
+    const dc = counts(exFiltered(g, 'district'), (it) => [String(it[8])]);
+    const ds = st.data.districts || [];
+    $('ex-' + g + '-district').innerHTML = ds.length ? `<button class="fbtn" aria-pressed="${st.district === 'all'}" onclick="setEx('${g}','district','all')">Ganz Amsterdam</button>` + ds.map((d, i) => [d, String(i)]).filter(([, i]) => dc[i]).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([d, i]) => `<button class="fbtn" aria-pressed="${i === st.district}" onclick="setEx('${g}','district','${i}')">${esc(d)} · ${dc[i]}</button>`).join('') : '<span class="small muted">Keine Stadtteil-Daten</span>';
+    const res = exFiltered(g).sort((a, b) => a[0][0].localeCompare(b[0][0], 'de'));
+    $('ex-' + g + '-status').textContent = res.length.toLocaleString('de-DE') + ' Treffer' + (st.data.fetched ? ' · Stand ' + new Date(st.data.fetched).toLocaleDateString('de-DE') : '');
+    $('ex-' + g + '-list').innerHTML = res.slice(0, st.limit).map(([it, i]) => {
+      const cu = cuisinesOf(it).map(cuisineLabel).join(', ');
+      const dname = ds[it[8]] || '';
+      const web = /^https?:\/\//.test(it[7]) ? it[7] : '';
+      return `<div class="exitem ${st.sel === i ? 'sel' : ''}" id="ex-${g}-${i}"><b>${esc(it[0])}</b>
+        <div class="exm">${esc([kindLabel(g, it[1]), cu, it[5] || dname].filter(Boolean).join(' · '))}</div>
+        ${it[6] ? `<div class="exm">${ic('clock')} ${esc(it[6])}</div>` : ''}
+        <div class="row"><button class="btn sm" onclick="exFocus('${g}',${i})">${ic('map-pin')}Karte</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(gSearch(it[0] + ', ' + (it[5] || '') + ' Amsterdam'))}">${ic('external-link')}Maps</a>${web ? `<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(web)}">Website</a>` : ''}<button class="btn sm red" onclick="exAdd('${g}',${i})">${ic('plus')}Zur Crew-Liste</button></div></div>`;
+    }).join('') || '<div class="empty">Nichts gefunden.</div>';
+    $('ex-' + g + '-more').hidden = res.length <= st.limit;
+    const sig = st.kind + st.cuisine + st.district + st.q;
+    if (st.cluster && sig !== st.sig) {
+      st.sig = sig; st.cluster.clearLayers(); st.markers = {};
+      const ms = res.map(([it, i]) => {
+        const m = L.marker([it[3], it[4]], { icon: L.divIcon({ className: '', html: `<div class="dot-pin" style="background:${EX_COL[it[1]] || '#D2001F'}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) });
+        m.bindPopup(`<strong>${esc(it[0])}</strong><br>${esc(it[5] || '')}<br><a href="#" onclick="exShow('${g}',${i});return false;">In der Liste zeigen</a>`);
+        st.markers[i] = m; return m;
+      });
+      if (st.cluster.addLayers) st.cluster.addLayers(ms); else ms.forEach((m) => st.cluster.addLayer(m));
+      if (res.length && res.length < 400) st.map.fitBounds(L.latLngBounds(res.map(([it]) => [it[3], it[4]])), { padding: [30, 30], maxZoom: 16 });
+    }
+  }
+  window.setEx = (g, f, v) => { const st = ex[g]; if (!st) return; st[f] = st[f] === v && v !== 'all' ? 'all' : v; st.limit = 30; renderEx(g); };
+  window.exFocus = (g, i) => {
+    const st = ex[g]; const m = st && st.markers && st.markers[i]; st.sel = i; renderEx(g);
+    if (!m) return;
+    $('exmap-' + g).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (st.cluster.zoomToShowLayer) st.cluster.zoomToShowLayer(m, () => m.openPopup()); else { st.map.setView(m.getLatLng(), 17); m.openPopup(); }
+  };
+  window.exShow = (g, i) => {
+    const st = ex[g]; st.sel = i;
+    const res = exFiltered(g).sort((a, b) => a[0][0].localeCompare(b[0][0], 'de'));
+    const pos = res.findIndex(([, j]) => j === i); if (pos >= st.limit) st.limit = pos + 10;
+    renderEx(g); const el = $('ex-' + g + '-' + i); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  window.exAdd = (g, i) => {
+    const st = ex[g]; const it = st.data.items[i]; if (!it) return;
+    const dname = (st.data.districts || [])[it[8]] || '';
+    const dup = Object.values(items).find((x) => ['food', 'club', 'shop', 'adult'].includes(x.type) && String(x.name).toLowerCase() === it[0].toLowerCase());
+    if (dup && !window.confirm('«' + it[0] + '» steht schon in eurer Liste. Trotzdem nochmal hinzufügen?')) return;
+    const base = { name: it[0], areaLabel: it[5] || dname, hours: it[6], q: it[0] + ', ' + (it[5] ? it[5] + ', ' : '') + 'Amsterdam', lat: it[3], lng: it[4], priceSrc: '' };
+    let type; let preset;
+    if (g === 'food') {
+      const areaKeys = areaOpts().map((a) => a[0]);
+      const dk = { centrum: 'centrum', zuid: 'zuid', noord: 'noord', west: 'west', 'nieuw-west': 'west' }[dname.toLowerCase()];
+      const ck = cuisinesOf(it).map((c) => TO_CREW_CUISINE[c]).find((k) => k && keyItem('cuisine', k));
+      type = 'food'; preset = Object.assign(base, { area: areaKeys.includes(dk) ? dk : areaKeys[0], cat: it[1] === 'imbiss' ? 'streetfood' : 'sitdown', cuisine: ck || '', desc: cuisinesOf(it).map(cuisineLabel).join(', ') });
+    } else if (it[1] === 'club') { type = 'club'; preset = Object.assign(base, { age: '18plus', desc: 'Alterslimit je Event prüfen.' }); }
+    else if (it[1] === 'coffeeshop' || it[1] === 'smart') { type = 'shop'; preset = Object.assign(base, { cat: it[1] === 'smart' ? 'smart' : 'lounge', badge: it[1] === 'smart' ? 'Smartshop' : 'Coffeeshop' }); }
+    else { type = 'adult'; preset = Object.assign(base, { kind: { erotik: 'shop', strip: 'strip', bordell: 'bordell' }[it[1]] || 'shop' }); }
+    editItem(type, null, preset);
+  };
+
   // ---------- Tabs ----------
   const TABS = ['plan', 'food', 'night', 'budget', 'info'];
   function switchTab(tab) {
@@ -685,6 +805,7 @@
     if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
     if (tab === 'budget') setTimeout(() => { renderBudgetChart(); renderFinesChart(); }, 40);
     setTimeout(refreshMaps, 30);
+    if (tab === 'food' || tab === 'night') initExplorer(tab);
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }
   }
   window.switchTab = switchTab;

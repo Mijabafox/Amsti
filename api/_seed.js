@@ -274,7 +274,28 @@ const v4 = {
 let photos = {};
 try { photos = require('./_images.js'); } catch (e) { /* noch keine Fotos */ }
 
+// Version 6: Spots aus der Crew-Liste (Google Maps, Stand 01.12.2026) + Wagamama & Hard Rock Cafe
+const GM = 'Google Maps, 01.12.2026';
+const v6 = {
+  add: [
+    { id: 'cu_italienisch', type: 'cuisine', key: 'italienisch', name: 'Italienisch & Pizza', order: 10 },
+    { id: 'cu_orientalisch', type: 'cuisine', key: 'orientalisch', name: 'Libanesisch & Orientalisch', order: 11 },
+    { id: 'cu_suesses', type: 'cuisine', key: 'suesses', name: 'Süsses & Gebäck', order: 12 },
+    { id: 'fo_17', type: 'food', name: 'Ramen Kingdom', area: 'centrum', areaLabel: 'Innenstadt', cat: 'sitdown', cuisine: 'ramen', price: 'EUR 20–30', priceSrc: GM, rating: '4,8 (3.664)', hours: 'Schliesst um 22:00', desc: 'Ramen-Bar mit Super-Mario-Deko im Fenster. Sehr beliebt, mit Wartezeit rechnen.', q: 'Ramen Kingdom, Amsterdam' },
+    { id: 'fo_18', type: 'food', name: 'Caldi e Freddi', area: 'centrum', areaLabel: 'Innenstadt', cat: 'streetfood', cuisine: 'italienisch', price: 'EUR 1–10', priceSrc: GM, rating: '4,8 (1.836)', hours: 'Schliesst um 17:30', desc: 'Italienisches Take-away mit Focaccia und Panini – am besten an der Gracht essen.', q: 'Caldi e Freddi, Amsterdam' },
+    { id: 'fo_19', type: 'food', name: "Davie's Amsterdam", area: 'centrum', areaLabel: 'Amsterdam', cat: 'streetfood', cuisine: '', price: 'EUR 10–20', priceSrc: GM, rating: '4,8 (860)', hours: 'Dienstags zu, ab Mi 11:00', desc: 'Restaurant aus eurer Google-Liste.', q: "Davie's Amsterdam" },
+    { id: 'fo_20', type: 'food', name: 'The Lebanese Sajeria', area: 'centrum', areaLabel: 'Innenstadt', cat: 'streetfood', cuisine: 'orientalisch', price: 'EUR 10–20', priceSrc: GM, rating: '4,6 (3.411)', hours: 'Schliesst um 20:00', desc: 'Frisch gebackenes libanesisches Saj-Brot mit Zaatar, Käse oder Fleisch.', q: 'The Lebanese Sajeria, Amsterdam' },
+    { id: 'fo_21', type: 'food', name: 'Van Stapele Koekmakerij', area: 'centrum', areaLabel: 'Innenstadt (nahe Spui)', cat: 'brunch', cuisine: 'suesses', price: 'ca. 3 € pro Cookie', priceSrc: 'Preis: Schätzung; Rest: ' + GM, rating: '4,8 (16.583)', hours: 'Schliesst um 18:00', desc: 'Nur eine Sorte: warmer Schoko-Cookie mit weisser Füllung. Kult, Schlange geht schnell.', q: 'Van Stapele Koekmakerij, Amsterdam' },
+    { id: 'fo_22', type: 'food', name: 'Le Smash', area: 'centrum', areaLabel: 'Innenstadt', cat: 'streetfood', cuisine: 'burger', price: 'EUR 10–20', priceSrc: GM, rating: '4,3 (1.704)', hours: 'Schliesst um 22:00', desc: 'Smash-Burger mit Pommes.', q: 'Le Smash, Amsterdam' },
+    { id: 'fo_23', type: 'food', name: 'Wagamama', area: 'centrum', areaLabel: 'Mehrere Filialen, z. B. am Leidseplein', cat: 'sitdown', cuisine: 'ramen', price: 'ca. 15–20 €', priceSrc: 'Schätzung aus Reiseführern', hours: 'Mittags & abends', desc: 'Ramen, Katsu Curry und Gyoza – sichere Bank, wenn alle was anderes wollen.', q: 'wagamama Amsterdam Leidseplein' },
+    { id: 'fo_24', type: 'food', name: 'Hard Rock Cafe Amsterdam', area: 'centrum', areaLabel: 'Max Euweplein (Leidseplein)', cat: 'sitdown', cuisine: 'burger', price: 'ca. 20–30 €', priceSrc: 'Schätzung aus Reiseführern', hours: 'Mittags bis spät', desc: 'Burger, Ribs und Rock-Memorabilia mit Terrasse an der Gracht, direkt am Leidseplein.', q: 'Hard Rock Cafe Amsterdam, Max Euweplein', lat: 52.3622, lng: 4.8840 },
+    { id: 'sh_06', type: 'shop', name: 'Number One Smartshop', cat: 'smart', badge: 'Smartshop', areaLabel: 'Innenstadt', payment: 'Karte & bar', rating: '4,8 (1.049)', desc: 'Smartshop mit grosser Auswahl (Trüffel, Kratom, Zubehör). Schliesst um 22:00. Beratung ernst nehmen, nicht mit Alkohol mischen.', q: 'Number One Smartshop, Amsterdam' },
+    { id: 'sh_07', type: 'shop', name: 'The Headshop Amsterdam', cat: 'smart', badge: 'Head- & Smartshop', areaLabel: 'Innenstadt', payment: 'Karte & bar', rating: '4,5 (587)', desc: 'Traditionsreicher Headshop mit Pfeifen, Papers und Smartshop-Sortiment. Schliesst um 22:00.', q: 'The Headshop Amsterdam' }
+  ],
+  patch: { fo_00: { rating: '4,5 (6.044)', price: 'EUR 1–10', priceSrc: GM + '; Zeiten: vleminckxdesausmeester.nl' } }
+};
+
 // Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
 const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
 
-module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4 }, photoVersions);
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6 }, photoVersions);
