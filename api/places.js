@@ -72,6 +72,12 @@ function compact(elements) {
 
 module.exports = async function handler(req, res) {
   const group = (req.query && req.query.group) || new URL(req.url, 'http://x').searchParams.get('group');
+  if (group === 'ping2') {
+    const q = '[out:json][timeout:50][bbox:52.36,4.87,52.38,4.91];nwr["amenity"="restaurant"]["name"];out center tags;';
+    const t0 = Date.now();
+    try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 55000); const r = await fetch(MIRRORS[0], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal }); clearTimeout(tm); const tx = await r.text(); res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify({ status: r.status, ms: Date.now() - t0, len: tx.length, head: tx.slice(0, 300) })); }
+    catch (e) { res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify({ err: e.message, ms: Date.now() - t0 })); }
+  }
   if (group === 'ping') {
     const out = [];
     for (const url of MIRRORS) {
