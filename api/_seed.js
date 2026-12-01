@@ -295,7 +295,18 @@ const v6 = {
   patch: { fo_00: { rating: '4,5 (6.044)', price: 'EUR 1–10', priceSrc: GM + '; Zeiten: vleminckxdesausmeester.nl' } }
 };
 
+// Version 7: offizielle Websites (für Vorschaubild, Speisekarte, Tickets)
+const W = {
+  st_01: 'https://amaze.amsterdam', st_03: 'https://amsterdamlightfestival.com/en', st_07: 'https://albertcuyp-markt.amsterdam',
+  st_08: 'https://www.heinekenexperience.com/en', st_10: 'https://www.adamlookout.com/en', st_11: 'https://www.shelteramsterdam.nl',
+  st_14: 'https://straatmuseum.com/en', st_15: 'https://blastgalaxy.nl', st_16: 'https://foodhallen.nl', st_19: 'https://winkel43.nl',
+  fo_00: 'https://vleminckxdesausmeester.nl', fo_04: 'https://moeders.com', fo_05: 'https://winkel43.nl', fo_07: 'https://omelegg.com',
+  fo_08: 'https://brouwerijtroost.nl', fo_09: 'https://noorderlichtcafe.nl', fo_10: 'https://pllek.nl', fo_11: 'https://foodhallen.nl',
+  fo_13: 'https://brouwerijtroost.nl', cl_00: 'https://www.shelteramsterdam.nl', cl_01: 'https://www.melkweg.nl', cl_02: 'https://www.paradiso.nl'
+};
+const v7 = { patch: Object.fromEntries(Object.entries(W).map(([id, web]) => [id, { web }])) };
+
 // Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
 const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
 
-module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6 }, photoVersions);
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7 }, photoVersions);

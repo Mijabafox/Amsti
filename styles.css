@@ -334,3 +334,14 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 .chip.star { background: var(--warn-soft); color: var(--warn); }
 @media (max-width: 760px) { .exgrid { grid-template-columns: minmax(0, 1fr); } .exgrid .mapbox { height: 320px; position: static; } }
 .explore { margin-top: 44px; }
+
+/* ---------- Website-Vorschau ---------- */
+.pvtop { position: relative; }
+.pvtop.has .cimg { display: block; }
+.pvthumb:empty { display: none; }
+.pvlinks { display: contents; }
+.exitem.hasweb { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.exbody { display: grid; gap: 4px; min-width: 0; }
+.exthumb { width: 96px; height: 96px; border-radius: 10px; background: var(--paper-2); overflow: hidden; }
+.exthumb .exthumbimg { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 480px) { .exitem.hasweb { grid-template-columns: 72px minmax(0, 1fr); } .exthumb { width: 72px; height: 72px; } }

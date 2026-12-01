@@ -20,6 +20,7 @@
 
   const IMG = { k: 'img', label: 'Foto-Link (optional)', hint: 'https-Link direkt zu einer Bilddatei (.jpg/.png). Links von Google Maps oder Instagram funktionieren meist nicht, die sperren das Einbetten.' };
   const SRC = { k: 'priceSrc', label: 'Preis-Quelle (optional)', hint: 'z. B. «Speisekarte vor Ort, 05.12.»' };
+  const WEB = { k: 'web', label: 'Website (optional)', hint: 'Daraus holt die Seite Vorschaubild, Speisekarte und Ticket-Link.' };
   const FORMS = {
     stop: { title: 'Stopp', fields: [
       { k: 'day', label: 'Tag', type: 'select', options: Object.entries(DAYS).map(([k, d]) => [k, d.label + ' ' + d.dn + '.12.']) },
@@ -28,7 +29,7 @@
       { k: 'area', label: 'Viertel' },
       { k: 'price', label: 'Preis' }, SRC,
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
-      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true, hint: 'z. B. «Pllek, TT. Neveritaweg 59, Amsterdam»' }, IMG
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true, hint: 'z. B. «Pllek, TT. Neveritaweg 59, Amsterdam»' }, WEB, IMG
     ] },
     food: { title: 'Food-Spot', fields: [
       { k: 'name', label: 'Name', req: true },
@@ -39,7 +40,7 @@
       { k: 'price', label: 'Preis' }, SRC,
       { k: 'hours', label: 'Öffnungszeiten' },
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
-      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, WEB, IMG
     ] },
     shop: { title: 'Coffeeshop', fields: [
       { k: 'name', label: 'Name', req: true },
@@ -48,7 +49,7 @@
       { k: 'areaLabel', label: 'Ortsangabe' },
       { k: 'payment', label: 'Zahlung' },
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
-      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, WEB, IMG
     ] },
     club: { title: 'Club', fields: [
       { k: 'name', label: 'Name', req: true },
@@ -56,7 +57,7 @@
       { k: 'areaLabel', label: 'Ortsangabe' },
       { k: 'music', label: 'Musik' },
       { k: 'desc', label: 'Infos', type: 'textarea' },
-      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, WEB, IMG
     ] },
     adult: { title: 'Rotlicht-Eintrag', fields: [
       { k: 'name', label: 'Name', req: true },
@@ -65,7 +66,7 @@
       { k: 'price', label: 'Preis' }, SRC,
       { k: 'hours', label: 'Öffnungszeiten' },
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
-      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, WEB, IMG
     ] },
     area: { title: 'Viertel', fields: [{ k: 'name', label: 'Name des Viertels', req: true, hint: 'z. B. «Chinatown (Zeedijk)»' }] },
     cuisine: { title: 'Küche', fields: [{ k: 'name', label: 'Art des Essens', req: true, hint: 'z. B. «Pizza», «Sushi», «Vegan»' }] },
@@ -116,6 +117,8 @@
   const gEmbed = (q) => 'https://www.google.com/maps?q=' + enc(q) + '&z=16&output=embed';
   const gDir = (a, b, mode) => 'https://www.google.com/maps/dir/?api=1' + (a ? '&origin=' + enc(a) : '') + '&destination=' + enc(b) + '&travelmode=' + (mode || 'transit');
   const safeImg = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/?images\/[\w.-]+$/.test(u)) ? u : '');
+  const safeHttp = (u) => (typeof u === 'string' && /^https?:\/\/[^\s]+$/.test(u) ? u : '');
+  const domainOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   const safeLink = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
   const photo = (it, cls) => { const img = safeImg(it.img); if (!img) return ''; const link = safeLink(it.imgLink); const cr = it.imgCredit ? (link ? `<a class="pcredit" href="${esc(link)}" target="_blank" rel="noopener">${esc(it.imgCredit)}</a>` : `<span class="pcredit">${esc(it.imgCredit)}</span>`) : ''; return `<div class="${cls}w"><img class="${cls}" src="${esc(img)}" alt="${esc(it.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" />${cr}</div>`; };
   const list = (type) => Object.values(items).filter((i) => i.type === type);
@@ -318,6 +321,45 @@
   }
   Object.assign(window, { editItem, deleteItem, toggleCheck, vote, addComment, toggleComments, editLimit, togglePaid });
 
+  // ---------- Website-Vorschau ----------
+  const pvCache = new Map(); const pvQueue = []; let pvActive = 0;
+  function pvGet(url) {
+    if (pvCache.has(url)) return pvCache.get(url);
+    const p = new Promise((resolve) => { pvQueue.push([url, resolve]); pvPump(); });
+    pvCache.set(url, p); return p;
+  }
+  function pvPump() {
+    while (pvActive < 4 && pvQueue.length) {
+      const [url, resolve] = pvQueue.shift(); pvActive++;
+      fetch('/api/preview?url=' + enc(url)).then((r) => r.json()).catch(() => ({})).then((d) => { d.done = true; pvCache.set(url, Promise.resolve(d)); pvCache.get(url).v = d; resolve(d); pvActive--; pvPump(); });
+    }
+  }
+  function pvApply(el, d) {
+    if (el.dataset.pvDone) return; el.dataset.pvDone = '1';
+    const kind = el.dataset.pv;
+    if (kind === 'links') {
+      const b = [];
+      if (safeHttp(d.menu)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.menu)}">${ic('utensils')}Speisekarte</a>`);
+      if (safeHttp(d.tickets)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.tickets)}">${ic('ticket')}Tickets & Preise</a>`);
+      el.innerHTML = b.join('');
+      return;
+    }
+    if (!safeLink(d.image)) return;
+    const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
+    const img = new Image(); img.className = cls; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+    img.onload = () => { if (img.naturalWidth < 120) return; el.innerHTML = ''; el.appendChild(img); const c = document.createElement('a'); c.className = 'pcredit'; c.href = d.url || el.dataset.url; c.target = '_blank'; c.rel = 'noopener nofollow'; c.textContent = 'Bild: ' + domainOf(d.url || el.dataset.url); if (kind !== 'ex') el.appendChild(c); el.classList.add('has'); };
+    img.src = d.image;
+  }
+  const pvObs = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => ents.forEach((e) => { if (!e.isIntersecting) return; pvObs.unobserve(e.target); const el = e.target; pvGet(el.dataset.url).then((d) => pvApply(el, d)); }), { rootMargin: '300px' }) : null;
+  function pvScan(root) {
+    (root || document).querySelectorAll('[data-pv]:not([data-pv-done])').forEach((el) => {
+      const c = pvCache.get(el.dataset.url);
+      if (c && c.v) { pvApply(el, c.v); return; }
+      if (pvObs) pvObs.observe(el); else pvGet(el.dataset.url).then((d) => pvApply(el, d));
+    });
+  }
+  const webBtns = (web) => (web ? `<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(web)}">${ic('external-link')}Website</a><span class="pvlinks" data-pv="links" data-url="${esc(web)}"></span>` : '');
+
   // ---------- Bausteine ----------
   function socialBar(it, mapKey) {
     const votes = list('vote').filter((v) => v.target === it.id);
@@ -327,7 +369,7 @@
     const names = (arr) => esc(arr.map((v) => v.author).join(', '));
     let html = `<div class="social">
       <button class="btn sm" onclick="selectOnMap('${mapKey}','${it.id}')">${ic('map-pin')}Karte</button>
-      <a class="btn sm" href="${esc(gSearch(it.q || it.name))}" target="_blank" rel="noopener">${ic('external-link')}Maps</a>
+      <a class="btn sm" href="${esc(gSearch(it.q || it.name))}" target="_blank" rel="noopener">${ic('map')}Maps</a>${webBtns(siteOf(it))}
       <button class="btn sm ${mine && mine.val > 0 ? 'on-ok' : ''}" onclick="vote('${it.id}',1)" aria-label="Dafür">${ic('thumbs-up')}${up.length}</button>
       <button class="btn sm ${mine && mine.val < 0 ? 'on-red' : ''}" onclick="vote('${it.id}',-1)" aria-label="Dagegen">${ic('thumbs-down')}${down.length}</button>
       <button class="btn sm ${ui.open.has(it.id) ? 'on-red' : ''}" onclick="toggleComments('${it.id}')" aria-label="Kommentare">${ic('message-circle')}${comments.length}</button>
@@ -422,7 +464,7 @@
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
-          </div>${photo(s, 'thumb')}</div>
+          </div>${photo(s, 'thumb') || (siteOf(s) ? `<div class="thumbw pvthumb" data-pv="thumb" data-url="${esc(siteOf(s))}"></div>` : '')}</div>
           ${socialBar(s, 'plan')}
         </div>
       </article>`;
@@ -446,7 +488,7 @@
   // ---------- Render: Spots ----------
   function spotCard(s, mapKey, color, chips, sub) {
     return `<article class="card ${s.age === '21plus' ? 'warn' : ''}" id="card-${s.id}">
-      ${photo(s, 'cimg') || `<div class="cband" style="background:${color}"></div>`}
+      ${photo(s, 'cimg') || (siteOf(s) ? `<div class="pvtop" data-pv="card" data-url="${esc(siteOf(s))}"><div class="cband" style="background:${color}"></div></div>` : `<div class="cband" style="background:${color}"></div>`)}
       <div class="cb">
         <div class="meta" style="margin:0">${chips}${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</div>
         <h3>${esc(s.name)}</h3>
@@ -683,16 +725,18 @@
   const EX_KINDS = { food: [['all', 'Alle'], ['restaurant', 'Restaurants'], ['imbiss', 'Imbiss & Take-away']], night: [['all', 'Alle'], ['club', 'Clubs'], ['coffeeshop', 'Coffeeshops'], ['smart', 'Smart- & Headshops'], ['erotik', 'Erotikshops'], ['strip', 'Stripclubs'], ['bordell', 'Bordelle']] };
   const EX_COL = { restaurant: '#D2001F', imbiss: '#E8A317', club: '#7C3AED', coffeeshop: '#13804B', smart: '#0E7490', erotik: '#9D174D', strip: '#BE185D', bordell: '#831843' };
   const ex = {};
-  function osmCoords(name) {
+  function osmCoords(name) { const hit = osmFind(name); return hit ? { lat: hit[3], lng: hit[4] } : null; }
+  function osmFind(name) {
     const n = String(name || '').toLowerCase().trim(); if (!n) return null;
     for (const g of ['food', 'night']) {
       const d = ex[g] && ex[g].data; if (!d) continue;
       if (!d.byName) { d.byName = {}; d.items.forEach((it) => { const k = it[0].toLowerCase(); if (!d.byName[k]) d.byName[k] = it; }); }
       const hit = d.byName[n] || d.byName[n.replace(/ amsterdam$/, '')] || d.byName[n.replace(/ smartshop$/, '')];
-      if (hit) return { lat: hit[3], lng: hit[4] };
+      if (hit) return hit;
     }
     return null;
   }
+  const siteOf = (it) => safeHttp(it.web) || safeHttp((osmFind(it.name) || [])[7] || '');
   const cuisineLabel = (c) => CUISINE_DE[c] || (c ? c.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase()) : '');
   const cuisinesOf = (it) => String(it[2] || '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
   const kindLabel = (g, k) => (EX_KINDS[g].find((x) => x[0] === k) || ['', ''])[1];
@@ -757,12 +801,13 @@
       const cu = cuisinesOf(it).map(cuisineLabel).join(', ');
       const dname = ds[it[8]] || '';
       const web = /^https?:\/\//.test(it[7]) ? it[7] : '';
-      return `<div class="exitem ${st.sel === i ? 'sel' : ''}" id="ex-${g}-${i}"><b>${esc(it[0])}</b>
+      return `<div class="exitem ${st.sel === i ? 'sel' : ''} ${web ? 'hasweb' : ''}" id="ex-${g}-${i}">${web ? `<div class="exthumb" data-pv="ex" data-url="${esc(web)}"></div>` : ''}<div class="exbody"><b>${esc(it[0])}</b>
         <div class="exm">${esc([kindLabel(g, it[1]), cu, it[5] || dname].filter(Boolean).join(' · '))}</div>
         ${it[6] ? `<div class="exm">${ic('clock')} ${esc(it[6])}</div>` : ''}
-        <div class="row"><button class="btn sm" onclick="exFocus('${g}',${i})">${ic('map-pin')}Karte</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(gSearch(it[0] + ', ' + (it[5] || '') + ' Amsterdam'))}">${ic('external-link')}Maps</a>${web ? `<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(web)}">Website</a>` : ''}<button class="btn sm red" onclick="exAdd('${g}',${i})">${ic('plus')}Zur Crew-Liste</button></div></div>`;
+        <div class="row"><button class="btn sm" onclick="exFocus('${g}',${i})">${ic('map-pin')}Karte</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(gSearch(it[0] + ', ' + (it[5] || '') + ' Amsterdam'))}">${ic('external-link')}Maps</a>${webBtns(web)}<button class="btn sm red" onclick="exAdd('${g}',${i})">${ic('plus')}Zur Crew-Liste</button></div></div></div>`;
     }).join('') || '<div class="empty">Nichts gefunden.</div>';
     $('ex-' + g + '-more').hidden = res.length <= st.limit;
+    pvScan($('ex-' + g + '-list'));
     const sig = st.kind + st.cuisine + st.district + st.q;
     if (st.cluster && sig !== st.sig) {
       st.sig = sig; st.cluster.clearLayers(); st.markers = {};
@@ -794,7 +839,7 @@
     const dname = (st.data.districts || [])[it[8]] || '';
     const dup = Object.values(items).find((x) => ['food', 'club', 'shop', 'adult'].includes(x.type) && String(x.name).toLowerCase() === it[0].toLowerCase());
     if (dup && !window.confirm('«' + it[0] + '» steht schon in eurer Liste. Trotzdem nochmal hinzufügen?')) return;
-    const base = { name: it[0], areaLabel: it[5] || dname, hours: it[6], q: it[0] + ', ' + (it[5] ? it[5] + ', ' : '') + 'Amsterdam', lat: it[3], lng: it[4], priceSrc: '' };
+    const base = { name: it[0], web: safeHttp(it[7]), areaLabel: it[5] || dname, hours: it[6], q: it[0] + ', ' + (it[5] ? it[5] + ', ' : '') + 'Amsterdam', lat: it[3], lng: it[4], priceSrc: '' };
     let type; let preset;
     if (g === 'food') {
       const areaKeys = areaOpts().map((a) => a[0]);
@@ -832,6 +877,7 @@
       if (focusId === m[1]) i.focus();
     });
     refreshMaps();
+    pvScan();
   }
 
   // ---------- Persönlicher Rechner & Charts ----------

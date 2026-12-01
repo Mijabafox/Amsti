@@ -111,6 +111,7 @@ function clean(item) {
     if (typeof v === 'string') out[k] = v.slice(0, 1500);
     if (k === 'img' && typeof v === 'string' && v && !/^https:\/\//.test(v) && !/^\/?images\/[\w.-]+$/.test(v)) delete out[k];
     if (k === 'imgLink' && typeof v === 'string' && v && !/^https:\/\//.test(v)) delete out[k];
+    if (k === 'web' && typeof v === 'string' && v && !/^https?:\/\/\S+$/.test(v)) delete out[k];
     else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
     else if (typeof v === 'boolean') out[k] = v;
   }
