@@ -2,7 +2,16 @@
 // GET /api/places?group=food|night  -> kompakte Liste, von Vercel 24 h zwischengespeichert.
 // Daten © OpenStreetMap-Mitwirkende, ODbL.
 
-const MIRRORS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+
+// Amsterdam in Kacheln (Süd, West, Nord, Ost), damit jede Abfrage schnell bleibt.
+const BOX = [52.278, 4.728, 52.431, 5.079];
+const TILES = { food: 9, night: 1 };
+function tileBox(group, i) {
+  const n = Math.sqrt(TILES[group]); const r = Math.floor(i / n); const c = i % n;
+  const dl = (BOX[2] - BOX[0]) / n; const dg = (BOX[3] - BOX[1]) / n;
+  return [BOX[0] + r * dl, BOX[1] + c * dg, BOX[0] + (r + 1) * dl, BOX[1] + (c + 1) * dg].map((x) => x.toFixed(4)).join(',');
+}
 
 const FILTERS = {
   food: 'nwr(area.d)["amenity"~"^(restaurant|fast_food)$"]["name"];',
@@ -14,9 +23,9 @@ const FILTERS = {
   ].join('')
 };
 
-function query(group) {
+function query(group, tile) {
   // Rechteck um Amsterdam (schneller als die Stadtgrenze); Nachbarorte fliegen über die PLZ raus.
-  return `[out:json][timeout:45][bbox:52.278,4.728,52.431,5.079];
+  return `[out:json][timeout:45][bbox:${tileBox(group, tile)}];
 (${FILTERS[group].replace(/\(area\.d\)/g, '')});
 out center tags;`;
 }
@@ -72,44 +81,23 @@ function compact(elements) {
 
 module.exports = async function handler(req, res) {
   const group = (req.query && req.query.group) || new URL(req.url, 'http://x').searchParams.get('group');
-  if (group === 'ping3') {
-    const q = '[out:json][timeout:20][bbox:52.36,4.87,52.38,4.91];nwr["amenity"="restaurant"]["name"];out center tags;';
-    const hosts = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
-    const one = async (u, m) => { const t0 = Date.now(); try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 25000); const r = m === 'GET' ? await fetch(u + '?data=' + encodeURIComponent(q), { signal: ctrl.signal, headers: { 'User-Agent': 'amsti-crew-guide/1.0' } }) : await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal }); const tx = await r.text(); clearTimeout(tm); return [u, m, r.status, Date.now() - t0, tx.length]; } catch (e) { return [u, m, 'ERR', Date.now() - t0, e.message]; } };
-    const out = await Promise.all(hosts.flatMap((u) => [one(u, 'GET'), one(u, 'POST')]));
-    res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify(out));
-  }
-  if (group === 'ping2') {
-    const q = '[out:json][timeout:50][bbox:52.36,4.87,52.38,4.91];nwr["amenity"="restaurant"]["name"];out center tags;';
-    const t0 = Date.now();
-    try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 55000); const r = await fetch(MIRRORS[0], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal }); clearTimeout(tm); const tx = await r.text(); res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify({ status: r.status, ms: Date.now() - t0, len: tx.length, head: tx.slice(0, 300) })); }
-    catch (e) { res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify({ err: e.message, ms: Date.now() - t0 })); }
-  }
-  if (group === 'ping') {
-    const out = [];
-    for (const url of MIRRORS) {
-      const t0 = Date.now();
-      try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 12000); const r = await fetch(url.replace('interpreter', 'status'), { signal: ctrl.signal, headers: { 'User-Agent': 'amsti-crew-guide/1.0' } }); clearTimeout(tm); out.push([url, r.status, Date.now() - t0, (await r.text()).slice(0, 200)]); }
-      catch (e) { out.push([url, 'ERR ' + e.message, Date.now() - t0]); }
-    }
-    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify(out));
-  }
   if (!FILTERS[group]) { res.statusCode = 400; return res.end('{"error":"group fehlt"}'); }
+  const tile = parseInt((req.query && req.query.tile) || new URL(req.url, 'http://x').searchParams.get('tile') || '0', 10);
+  if (!(tile >= 0 && tile < TILES[group])) { res.statusCode = 400; return res.end('{"error":"tile ungültig"}'); }
   let lastErr = '';
   const deadline = Date.now() + 57000;
   for (const url of MIRRORS) {
     const left = deadline - Date.now(); if (left < 3000) break;
     try {
-      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, url.includes('kumi') ? 47000 : 9000));
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
+      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, url.includes('mail.ru') ? 45000 : 6000));
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group, tile)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) { lastErr = 'Overpass ' + r.status; continue; }
       const data = compact((await r.json()).elements || []);
-      if (!data.items.length) { lastErr = 'leer'; continue; }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
-      return res.end(JSON.stringify(Object.assign({ group, fetched: new Date().toISOString() }, data)));
+      return res.end(JSON.stringify(Object.assign({ group, tile, tiles: TILES[group], fetched: new Date().toISOString() }, data)));
     } catch (e) { lastErr = e.message; }
   }
   res.statusCode = 502;

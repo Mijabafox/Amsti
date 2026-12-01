@@ -703,12 +703,20 @@
     $('ex-' + g + '-q').addEventListener('input', (e) => { st.q = e.target.value; st.limit = 30; renderEx(g); });
     $('ex-' + g + '-more').onclick = () => { st.limit += 30; renderEx(g); };
     if (g === 'night') { $('ex-night-cuisine-l').hidden = true; $('ex-night-cuisine').hidden = true; $('ex-night-q').placeholder = 'Suchen, z. B. Bulldog, Club, Damrak …'; }
-    try {
-      const r = await fetch('/api/places?group=' + g);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
-      st.data = j;
-    } catch (e) { $('ex-' + g + '-status').textContent = 'Konnte nicht geladen werden: ' + e.message; delete ex[g]; return; }
+    const getTile = async (t) => {
+      for (let a = 0; a < 2; a++) {
+        try { const r = await fetch('/api/places?group=' + g + '&tile=' + t); const j = await r.json().catch(() => ({})); if (r.ok) return j; } catch (e) { /* nochmal */ }
+      }
+      return null;
+    };
+    const first = await getTile(0);
+    if (!first) { $('ex-' + g + '-status').innerHTML = 'OpenStreetMap antwortet gerade nicht. <button class="btn sm" onclick="retryEx(\'' + g + '\')">Nochmal versuchen</button>'; delete ex[g]; return; }
+    st.data = { districts: first.districts, fetched: first.fetched, items: first.items.slice() };
+    const rest = await Promise.all(Array.from({ length: (first.tiles || 1) - 1 }, (_, k) => getTile(k + 1)));
+    const seen = new Set(st.data.items.map((it) => it[0] + it[3] + it[4]));
+    let missing = 0;
+    rest.forEach((j) => { if (!j) { missing++; return; } j.items.forEach((it) => { const k = it[0] + it[3] + it[4]; if (!seen.has(k)) { seen.add(k); st.data.items.push(it); } }); });
+    st.missing = missing;
     const el = $('exmap-' + g);
     if (window.L && el) {
       st.map = L.map(el, { scrollWheelZoom: false }).setView([52.372, 4.89], 13);
@@ -741,7 +749,7 @@
     const ds = st.data.districts || [];
     $('ex-' + g + '-district').innerHTML = ds.length ? `<button class="fbtn" aria-pressed="${st.district === 'all'}" onclick="setEx('${g}','district','all')">Ganz Amsterdam</button>` + ds.map((d, i) => [d, String(i)]).filter(([, i]) => dc[i]).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([d, i]) => `<button class="fbtn" aria-pressed="${i === st.district}" onclick="setEx('${g}','district','${i}')">${esc(d)} · ${dc[i]}</button>`).join('') : '<span class="small muted">Keine Stadtteil-Daten</span>';
     const res = exFiltered(g).sort((a, b) => a[0][0].localeCompare(b[0][0], 'de'));
-    $('ex-' + g + '-status').textContent = res.length.toLocaleString('de-DE') + ' Treffer' + (st.data.fetched ? ' · Stand ' + new Date(st.data.fetched).toLocaleDateString('de-DE') : '');
+    $('ex-' + g + '-status').textContent = res.length.toLocaleString('de-DE') + ' Treffer' + (st.data.fetched ? ' · Stand ' + new Date(st.data.fetched).toLocaleDateString('de-DE') : '') + (st.missing ? ' · ' + st.missing + ' Kartenteil(e) gerade nicht erreichbar' : '');
     $('ex-' + g + '-list').innerHTML = res.slice(0, st.limit).map(([it, i]) => {
       const cu = cuisinesOf(it).map(cuisineLabel).join(', ');
       const dname = ds[it[8]] || '';
@@ -764,6 +772,7 @@
       if (res.length && res.length < 400) st.map.fitBounds(L.latLngBounds(res.map(([it]) => [it[3], it[4]])), { padding: [30, 30], maxZoom: 16 });
     }
   }
+  window.retryEx = (g) => { $('ex-' + g + '-status').textContent = 'Wird geladen …'; initExplorer(g); };
   window.setEx = (g, f, v) => { const st = ex[g]; if (!st) return; st[f] = st[f] === v && v !== 'all' ? 'all' : v; st.limit = 30; renderEx(g); };
   window.exFocus = (g, i) => {
     const st = ex[g]; const m = st && st.markers && st.markers[i]; st.sel = i; renderEx(g);
