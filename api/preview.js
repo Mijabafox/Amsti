@@ -7,7 +7,8 @@ const net = require('net');
 
 const MAX_BYTES = 1500000;
 const MENU_RE = /(menu|menukaart|kaart|speisekarte|carte|eten|food|gerechten|dishes|lunch|dinner|diner)/i;
-const TICKET_RE = /(ticket|tickets|prijzen|prices|pricing|tarieven|tarief|entree|admission|book|boek|reserv)/i;
+const TICKET_RE = /(ticket|tickets|prijzen|prices|pricing|tarieven|tarief|entree|admission|eintritt)/i;
+const RESERVE_RE = /(reserv|book a table|tafel|boek|book now|booking)/i;
 const SKIP_RE = /(facebook|instagram|twitter|tiktok|youtube|linkedin|whatsapp|mailto:|tel:|javascript:|#$)/i;
 
 function privateIp(ip) {
@@ -98,7 +99,8 @@ module.exports = async function handler(req, res) {
       desc: meta(head, ['og:description', 'description', 'twitter:description']).slice(0, 240),
       image: /^https:\/\//.test(image) ? image : '',
       menu: findLink(html, finalUrl, MENU_RE),
-      tickets: findLink(html, finalUrl, TICKET_RE)
+      tickets: findLink(html, finalUrl, TICKET_RE),
+      reserve: findLink(html, finalUrl, RESERVE_RE)
     };
     res.statusCode = 200;
     res.setHeader('Cache-Control', 'public, s-maxage=604800, stale-while-revalidate=2592000');

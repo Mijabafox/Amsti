@@ -341,6 +341,7 @@
       const b = [];
       if (safeHttp(d.menu)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.menu)}">${ic('utensils')}Speisekarte</a>`);
       if (safeHttp(d.tickets)) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.tickets)}">${ic('ticket')}Tickets & Preise</a>`);
+      if (safeHttp(d.reserve) && d.reserve !== d.tickets) b.push(`<a class="btn sm" target="_blank" rel="noopener nofollow" href="${esc(d.reserve)}">${ic('calendar-days')}Reservieren</a>`);
       el.innerHTML = b.join('');
       return;
     }
@@ -772,7 +773,7 @@
       st.map.addLayer(st.cluster);
     }
     renderEx(g);
-    refreshMaps();
+    renderAll();
   }
   function exFiltered(g, skip) {
     const st = ex[g]; const q = st.q.trim().toLowerCase();
