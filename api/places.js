@@ -70,6 +70,15 @@ function compact(elements) {
 
 module.exports = async function handler(req, res) {
   const group = (req.query && req.query.group) || new URL(req.url, 'http://x').searchParams.get('group');
+  if (group === 'ping') {
+    const out = [];
+    for (const url of MIRRORS) {
+      const t0 = Date.now();
+      try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 12000); const r = await fetch(url.replace('interpreter', 'status'), { signal: ctrl.signal, headers: { 'User-Agent': 'amsti-crew-guide/1.0' } }); clearTimeout(tm); out.push([url, r.status, Date.now() - t0, (await r.text()).slice(0, 200)]); }
+      catch (e) { out.push([url, 'ERR ' + e.message, Date.now() - t0]); }
+    }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify(out));
+  }
   if (!FILTERS[group]) { res.statusCode = 400; return res.end('{"error":"group fehlt"}'); }
   let lastErr = '';
   const deadline = Date.now() + 56000;
