@@ -13,9 +13,9 @@ Beim ersten Aufruf füllt sich die Datenbank automatisch mit dem Startplan (`api
 
 ## Aufbau
 
-- `index.html`, `app.js`, `styles.css` – die Seite (Tailwind fest gebaut, Leaflet & Chart.js in `vendor/`)
+- `index.html`, `app.js`, `styles.css` – die Seite (Schriften, Leaflet & Chart.js lokal in `vendor/`, Icons: Lucide)
 - `api/state.js` – Serverless-Funktion, speichert alle Einträge in Upstash Redis
-- `api/_seed.js` – Startdaten
+- `api/_seed.js` – Startdaten in Versionen; neue Versionen werden einmalig nachgeladen und ändern nur Einträge, die noch nie bearbeitet wurden
 
 Karte: Übersicht mit OpenStreetMap (Leaflet), angetippter Ort als eingebettete Google-Maps-Ansicht. Neue Orte werden über OpenStreetMap-Suche (Nominatim) verortet.
 

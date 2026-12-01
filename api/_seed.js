@@ -200,5 +200,34 @@ const budget = [
   ['2 Clubnächte + Drinks', 'night', 65]
 ].map((b, i) => ({ id: 'bu_' + pad(i), type: 'budget', name: b[0], cat: b[1], amount: b[2], mode: 'pp', paidBy: '', order: i + 1 }));
 
+// Version 3: Infos/Notfall + Preis-Update mit Quellen (Stand 01.12.2026).
+// «patch» ändert nur Einträge, die noch nie auf der Website bearbeitet wurden.
+const EST = 'Schätzung aus Reiseführern';
+const v3 = {
+  add: [
+    { id: 'in_00', type: 'info', name: 'Notruf (Polizei, Feuerwehr, Ambulanz)', text: 'Europaweite Notrufnummer, kostenlos, auch ohne SIM-Guthaben.', tel: '112', order: 1 },
+    { id: 'in_01', type: 'info', name: 'Polizei, kein Notfall', text: 'Diebstahl melden, verlorene Ausweise usw.', tel: '0900 8844', order: 2 },
+    { id: 'in_02', type: 'info', name: 'Hotel: ibis Amsterdam City West', text: 'Transformatorweg 36, 1014 AK Amsterdam. 24h-Rezeption, Gepäckaufbewahrung am Abreisetag.', tel: '', order: 3 },
+    { id: 'in_03', type: 'info', name: 'Metro-Umleitung 04.–06.12.2026', text: 'Genau an eurem Wochenende fährt die Metro geändert. Vor jeder Fahrt in der GVB- oder 9292-App checken, Bus 22 ab Hotel ist die Alternative.', tel: '', order: 4 }
+  ],
+  patch: {
+    st_01: { price: 'ca. 27 € (Studis ca. 22 €)', priceSrc: 'Ticketportal, Stand 01.12.2026' },
+    st_03: { price: 'ab 22,75 € (Stromma online)', priceSrc: 'stromma.com, 01.12.2026' },
+    st_08: { price: '39 € Kombi (statt 47,90 €)', priceSrc: 'heinekenexperience.com, 01.12.2026' },
+    st_10: { price: '16,50 € online • mit Schaukel 24 €', priceSrc: 'adamlookout.com, 01.12.2026' },
+    st_14: { price: '21,50 € (Studis 16,50 €)', priceSrc: 'straatmuseum.com, 01.12.2026', desc: 'Über 160 riesige Street-Art-Werke in einer alten Schiffbauhalle (Fr–So 10–17 Uhr). Im Winter warm anziehen! Danach Kaffee bei Noorderlicht oder Pllek.' },
+    st_15: { price: 'ca. 12,50–15 € Eintritt', priceSrc: 'Eintritt: Fever (Datum unklar); Essen: blastgalaxy.nl', desc: 'Einmal zahlen, unbegrenzt an über 100 Retro-Automaten zocken. Vor Ort: Pommes 3,85 €, Bier ab 3,95 €. Adresse und Öffnungszeiten vorher auf blastgalaxy.nl prüfen.' },
+    st_06: { priceSrc: 'GVB-Tarif 2026' }, st_02: { priceSrc: 'GVB-Tarif 2026' },
+    fo_00: { price: 'Preis nicht online', hours: 'Mo–Mi, Fr–So 11–19 • Do 11–20', priceSrc: 'vleminckxdesausmeester.nl, 01.12.2026', desc: 'Kult-Pommes in drei Grössen im Papierkegel, über 25 Saucen (Sauce kostet extra). Tipp: «Patatje Oorlog». Keine Sitzplätze, Schlange geht schnell.' },
+    fo_01: { priceSrc: EST }, fo_02: { priceSrc: EST }, fo_03: { priceSrc: EST },
+    fo_04: { price: 'ca. 16–21,50 €', hours: 'Täglich ab 17 Uhr, Küche bis 22 Uhr', priceSrc: 'Preis: Expatica; Zeiten: moeders.com' },
+    fo_05: { price: 'Kuchen + Cappuccino ca. 9,60 €', priceSrc: 'Gästebewertung 08/2026' },
+    fo_06: { priceSrc: EST }, fo_07: { priceSrc: EST }, fo_08: { priceSrc: EST }, fo_09: { priceSrc: EST },
+    fo_10: { hours: 'Täglich, Küche bis 22 Uhr', priceSrc: 'Zeiten: pllek.nl; Preis: ' + EST },
+    fo_11: { priceSrc: EST }, fo_12: { priceSrc: EST }, fo_13: { priceSrc: EST },
+    bu_06: { amount: 21.5 }
+  }
+};
+
 // Jede Version wird genau einmal nachgeladen, bestehende Einträge bleiben unberührt.
-module.exports = { 1: items, 2: budget };
+module.exports = { 1: items, 2: budget, 3: v3 };

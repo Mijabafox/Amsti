@@ -7,12 +7,21 @@
 // oder UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN). Zusätzlich: CREW_PIN.
 
 const SEEDS = require('./_seed.js');
-const ALL_SEED = Object.values(SEEDS).flat();
+const addsOf = (v) => (Array.isArray(SEEDS[v]) ? SEEDS[v] : SEEDS[v].add || []);
+const patchOf = (v) => (Array.isArray(SEEDS[v]) ? {} : SEEDS[v].patch || {});
+const ALL_SEED = (() => {
+  const map = {};
+  Object.keys(SEEDS).forEach((v) => {
+    addsOf(v).forEach((i) => { map[i.id] = Object.assign({}, i); });
+    Object.entries(patchOf(v)).forEach(([id, p]) => { if (map[id]) Object.assign(map[id], p); });
+  });
+  return Object.values(map);
+})();
 
 const KEY = 'ams:items';
 const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
 const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting'];
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -41,10 +50,24 @@ async function ensureSeeds() {
   const versions = Object.keys(SEEDS);
   const flags = await redis(versions.map((v) => ['SET', seedKey(v), '1', 'NX']));
   const cmds = [];
+  const patches = [];
   versions.forEach((v, i) => {
-    if (flags[i] === 'OK') SEEDS[v].forEach((it) => cmds.push(['HSETNX', KEY, it.id, JSON.stringify(it)]));
+    if (flags[i] !== 'OK') return;
+    addsOf(v).forEach((it) => cmds.push(['HSETNX', KEY, it.id, JSON.stringify(it)]));
+    Object.entries(patchOf(v)).forEach(([id, p]) => patches.push([id, p]));
   });
   if (cmds.length) await redis(cmds);
+  if (patches.length) {
+    const cur = await redis(patches.map(([id]) => ['HGET', KEY, id]));
+    const sets = [];
+    patches.forEach(([id, p], i) => {
+      if (!cur[i]) return;
+      let old; try { old = JSON.parse(cur[i]); } catch (e) { return; }
+      if (old.updatedAt) return; // von der Crew bearbeitet: nicht anfassen
+      sets.push(['HSET', KEY, id, JSON.stringify(Object.assign(old, p))]);
+    });
+    if (sets.length) await redis(sets);
+  }
   mem.seededAll = true;
 }
 
@@ -86,6 +109,7 @@ function clean(item) {
   for (const [k, v] of Object.entries(item)) {
     if (!/^[A-Za-z]{1,20}$/.test(k)) continue;
     if (typeof v === 'string') out[k] = v.slice(0, 1500);
+    if (k === 'img' && typeof v === 'string' && v && !/^https:\/\//.test(v)) delete out[k];
     else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
     else if (typeof v === 'boolean') out[k] = v;
   }
