@@ -33,20 +33,20 @@ function toUtc(local) {
 module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   if (!KEY) return send(res, { disabled: true }, 300);
-  const o = ll(p.get('o')); const d = ll(p.get('d')); const t = toUtc(p.get('t')); const by = p.get('by') === 'depart' ? 'depart' : 'arrive';
+  const o = ll(p.get('o')); const d = ll(p.get('d')); const t = toUtc(p.get('t')); const by = p.get('by') === 'depart' ? 'depart' : 'arrive'; const alt = p.get('alt') === '1';
   if (!o || !d || !t) return send(res, { error: 'Parameter fehlen' }, 300);
   if (new Date(t).getTime() < Date.now() - 3600000) return send(res, { error: 'Zeit liegt in der Vergangenheit' }, 3600);
 
-  const ck = 'ams:rt:' + [p.get('o'), p.get('d'), p.get('t'), by].join('|');
+  const ck = 'ams:rt:' + [p.get('o'), p.get('d'), p.get('t'), by, alt ? 'alt' : ''].join('|');
   const cached = await redis([['GET', ck]]);
   if (cached && cached[0]) return send(res, JSON.parse(cached[0]), 3600);
 
-  const body = { origin: { location: { latLng: o } }, destination: { location: { latLng: d } }, travelMode: 'TRANSIT', languageCode: 'de', units: 'METRIC', computeAlternativeRoutes: false };
+  const body = { origin: { location: { latLng: o } }, destination: { location: { latLng: d } }, travelMode: 'TRANSIT', languageCode: 'de', units: 'METRIC', computeAlternativeRoutes: alt };
   if (by === 'arrive') body.arrivalTime = t; else body.departureTime = t;
   try {
     const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails' + (alt ? ',routes.legs.steps.polyline.encodedPolyline' : '') },
       body: JSON.stringify(body)
     });
     const j = await r.json().catch(() => ({}));
@@ -54,20 +54,24 @@ module.exports = async function handler(req, res) {
       const msg = ((j.error && j.error.message) || '').slice(0, 200);
       return send(res, { error: 'Google ' + r.status, notEnabled: r.status === 403 && /routes/i.test(msg), msg }, 300);
     }
-    const route = (j.routes || [])[0];
-    if (!route) { const none = { none: true }; await redis([['SET', ck, JSON.stringify(none), 'EX', '86400']]); return send(res, none, 3600); }
-    const steps = [];
-    for (const st of (route.legs && route.legs[0] && route.legs[0].steps) || []) {
-      if (st.travelMode === 'TRANSIT' && st.transitDetails) {
-        const td = st.transitDetails; const line = td.transitLine || {}; const sd = td.stopDetails || {}; const lv = td.localizedValues || {};
-        steps.push({ m: 'T', line: line.nameShort || line.name || '', vehicle: (line.vehicle && line.vehicle.name && line.vehicle.name.text) || '', type: (line.vehicle && line.vehicle.type) || '', color: line.color || '', text: line.textColor || '', head: td.headsign || '', from: (sd.departureStop && sd.departureStop.name) || '', to: (sd.arrivalStop && sd.arrivalStop.name) || '', dep: (lv.departureTime && lv.departureTime.time && lv.departureTime.time.text) || '', arr: (lv.arrivalTime && lv.arrivalTime.time && lv.arrivalTime.time.text) || '', stops: td.stopCount || 0, min: mins(st.staticDuration) });
-      } else {
-        const last = steps[steps.length - 1];
-        if (last && last.m === 'W') { last.min += mins(st.staticDuration); last.m_ = (last.m_ || 0) + (st.distanceMeters || 0); }
-        else steps.push({ m: 'W', min: mins(st.staticDuration), m_: st.distanceMeters || 0 });
+    const routes = j.routes || [];
+    if (!routes.length) { const none = { none: true }; await redis([['SET', ck, JSON.stringify(none), 'EX', '86400']]); return send(res, none, 3600); }
+    const conv = (route) => {
+      const steps = [];
+      for (const st of (route.legs && route.legs[0] && route.legs[0].steps) || []) {
+        const pl = alt && st.polyline ? st.polyline.encodedPolyline || '' : '';
+        if (st.travelMode === 'TRANSIT' && st.transitDetails) {
+          const td = st.transitDetails; const line = td.transitLine || {}; const sd = td.stopDetails || {}; const lv = td.localizedValues || {};
+          steps.push({ m: 'T', line: line.nameShort || line.name || '', vehicle: (line.vehicle && line.vehicle.name && line.vehicle.name.text) || '', type: (line.vehicle && line.vehicle.type) || '', color: line.color || '', text: line.textColor || '', head: td.headsign || '', from: (sd.departureStop && sd.departureStop.name) || '', to: (sd.arrivalStop && sd.arrivalStop.name) || '', dep: (lv.departureTime && lv.departureTime.time && lv.departureTime.time.text) || '', arr: (lv.arrivalTime && lv.arrivalTime.time && lv.arrivalTime.time.text) || '', stops: td.stopCount || 0, min: mins(st.staticDuration), pl: pl ? [pl] : [] });
+        } else {
+          const last = steps[steps.length - 1];
+          if (last && last.m === 'W') { last.min += mins(st.staticDuration); last.m_ = (last.m_ || 0) + (st.distanceMeters || 0); if (pl) last.pl.push(pl); }
+          else steps.push({ m: 'W', min: mins(st.staticDuration), m_: st.distanceMeters || 0, pl: pl ? [pl] : [] });
+        }
       }
-    }
-    const out = { min: mins(route.duration), dist: route.distanceMeters || 0, steps: steps.filter((s) => s.m === 'T' || s.min > 0) };
+      return { min: mins(route.duration), dist: route.distanceMeters || 0, steps: steps.filter((x) => x.m === 'T' || x.min > 0) };
+    };
+    const out = alt ? { routes: routes.slice(0, 3).map(conv) } : conv(routes[0]);
     await redis([['SET', ck, JSON.stringify(out), 'EX', String(2 * 86400)]]);
     return send(res, out, 3600);
   } catch (e) {

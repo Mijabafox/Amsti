@@ -48,6 +48,7 @@
       <button class="tab" data-tab="plan" onclick="switchTab('plan')"><svg class="ic"><use href="#i-calendar-days"/></svg>Tagesplan</button>
       <button class="tab" data-tab="food" onclick="switchTab('food')"><svg class="ic"><use href="#i-utensils"/></svg>Essen</button>
       <button class="tab" data-tab="night" onclick="switchTab('night')"><svg class="ic"><use href="#i-music"/></svg>Nachtleben</button>
+      <button class="tab" data-tab="oev" onclick="switchTab('oev')"><svg class="ic"><use href="#i-train-front"/></svg>ÖV</button>
       <button class="tab" data-tab="budget" onclick="switchTab('budget')"><svg class="ic"><use href="#i-wallet"/></svg>Budget</button>
       <button class="tab" data-tab="info" onclick="switchTab('info')"><svg class="ic"><use href="#i-info"/></svg>Infos</button>
       <div class="nav-right">
@@ -63,6 +64,7 @@
     <button class="tab" data-tab="plan" onclick="switchTab('plan')"><svg class="ic ic-l"><use href="#i-calendar-days"/></svg>Plan</button>
     <button class="tab" data-tab="food" onclick="switchTab('food')"><svg class="ic ic-l"><use href="#i-utensils"/></svg>Essen</button>
     <button class="tab" data-tab="night" onclick="switchTab('night')"><svg class="ic ic-l"><use href="#i-music"/></svg>Nacht</button>
+    <button class="tab" data-tab="oev" onclick="switchTab('oev')"><svg class="ic ic-l"><use href="#i-train-front"/></svg>ÖV</button>
     <button class="tab" data-tab="budget" onclick="switchTab('budget')"><svg class="ic ic-l"><use href="#i-wallet"/></svg>Budget</button>
     <button class="tab" data-tab="info" onclick="switchTab('info')"><svg class="ic ic-l"><use href="#i-info"/></svg>Infos</button>
   </nav>
@@ -186,6 +188,30 @@
         <div class="rules" id="rules"></div>
         <div class="panel soft ruledetail" id="rule-detail"></div>
       </div>
+    </section>
+
+    <!-- ÖV -->
+    <section id="tab-oev" class="tabsec" hidden>
+      <h2 class="h2">Verbindung suchen</h2>
+      <p class="lead">Von Station zu Station, zwischen euren Spots oder ab eurem Standort. Auf der Karte einen Pin antippen oder irgendwo hintippen, um Start und Ziel zu setzen.</p>
+      <div class="oevgrid">
+        <form class="panel oevform" id="oev-form" onsubmit="event.preventDefault();oevSearch()">
+          <label class="oevrow"><span class="oevab a">A</span><span class="oevlab">Von</span><select id="oev-from" aria-label="Start"></select></label>
+          <div class="row" style="gap:6px;margin:-2px 0 4px 34px"><button type="button" class="btn sm" onclick="oevPick('from')"><svg class="ic ic-s"><use href="#i-map-pin"/></svg>Auf Karte wählen</button><button type="button" class="btn sm" onclick="oevLocate()"><svg class="ic ic-s"><use href="#i-navigation"/></svg>Mein Standort</button></div>
+          <button type="button" class="oevswap" onclick="oevSwap()" aria-label="Start und Ziel tauschen">⇅</button>
+          <label class="oevrow"><span class="oevab b">B</span><span class="oevlab">Nach</span><select id="oev-to" aria-label="Ziel"></select></label>
+          <div class="row" style="gap:6px;margin:-2px 0 8px 34px"><button type="button" class="btn sm" onclick="oevPick('to')"><svg class="ic ic-s"><use href="#i-map-pin"/></svg>Auf Karte wählen</button></div>
+          <div class="oevtime">
+            <select id="oev-day" aria-label="Tag"></select>
+            <input id="oev-time" type="time" value="18:00" aria-label="Uhrzeit" />
+            <div class="filters" id="oev-by"><button type="button" class="fbtn" data-by="depart" aria-pressed="true" onclick="oevBy('depart')">Abfahrt</button><button type="button" class="fbtn" data-by="arrive" aria-pressed="false" onclick="oevBy('arrive')">Ankunft</button></div>
+          </div>
+          <button class="btn red" style="width:100%;margin-top:10px"><svg class="ic"><use href="#i-route"/></svg>Verbindung suchen</button>
+          <p class="small muted" id="oev-hint" style="margin:8px 0 0"></p>
+        </form>
+        <div class="mapbox" id="map-oev" style="height:460px"></div>
+      </div>
+      <div id="oev-results" class="oevres"></div>
     </section>
 
     <!-- BUDGET -->

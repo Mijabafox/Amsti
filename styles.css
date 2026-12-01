@@ -100,7 +100,7 @@ img { max-width: 100%; display: block; }
   .theme span { display: none; }
   .theme button { padding: 0 9px; }
   .nav-in { height: 48px; }
-  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .tabbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .tabbar .tab { flex-direction: column; justify-content: center; gap: 3px; height: 60px; padding: 0 2px; font-size: 11px; border-bottom: 0; border-top: 3px solid transparent; margin: 0; }
   .tabbar .tab[aria-current="true"] { border-color: var(--red); color: var(--red); }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
@@ -383,3 +383,25 @@ a.chip.star:hover { filter: brightness(.95); }
 .lstep { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--ink-2); }
 .lstep.walk { color: var(--ink-3); font-size: 13px; }
 .lline { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--ink); color: var(--paper); }
+
+/* ---------- ÖV-Reiter ---------- */
+.oevgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; margin-bottom: 18px; }
+@media (max-width: 860px) { .oevgrid { grid-template-columns: minmax(0, 1fr); } #map-oev { height: 340px !important; } }
+.oevform { display: grid; gap: 6px; position: relative; }
+.oevrow { display: grid; grid-template-columns: 26px 44px minmax(0, 1fr); align-items: center; gap: 8px; }
+.oevrow select, .oevtime select, .oevtime input { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font-size: 16px; background: var(--paper); }
+.oevlab { font-size: 13px; font-weight: 800; color: var(--ink-3); }
+.oevab { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; color: #fff; }
+.oevab.a { background: #13804B; } .oevab.b { background: #D2001F; }
+.oevswap { position: absolute; right: 18px; top: 74px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 18px; font-weight: 800; }
+.oevtime { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+.oevtime .filters { grid-column: 1 / -1; }
+.oevres { display: grid; gap: 10px; }
+.oevcard { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 6px; text-align: left; background: var(--paper); }
+.oevcard[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.oevcard .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.oevcard .top b.big { font-family: 'Archivo', sans-serif; font-size: 22px; font-weight: 800; }
+.oevcard .lines { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.stpin { width: 22px; height: 22px; border-radius: 6px; background: #1D4E89; color: #fff; display: flex; align-items: center; justify-content: center; font: 800 11px/1 Inter, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.abpin { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font: 900 14px/1 Inter, sans-serif; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.oevpop button { display: inline-block; margin: 6px 4px 0 0; padding: 4px 8px; border-radius: 8px; border: 1px solid #ccc; font-weight: 700; font-size: 12px; background: #fff; cursor: pointer; }
