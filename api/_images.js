@@ -5,6 +5,11 @@ module.exports = {
   "imgCredit": "Foto: Guilhem Vellut from Annecy, France · CC BY 2.0",
   "imgLink": "https://commons.wikimedia.org/wiki/File:Gorgonzola_%2B_Bacon_Omelette_@_Omelegg_@_Amsterdam_(16600947341).jpg"
  },
+ "fo_08": {
+  "img": "/images/fo_08.jpg",
+  "imgCredit": "Foto: Brouwerij Troost · CC BY-SA 4.0",
+  "imgLink": "https://commons.wikimedia.org/wiki/File:Gevel_Brouwerij_Troost_De_Pijp.jpg"
+ },
  "fo_09": {
   "img": "/images/fo_09.jpg",
   "imgCredit": "Foto: Fred Romero from Paris, France · CC BY 2.0",
@@ -24,6 +29,11 @@ module.exports = {
   "img": "/images/fo_01.jpg",
   "imgCredit": "Foto: Donald Trung Quoc Don (Chữ Hán: 徵國單) -… · CC BY-SA 4.0",
   "imgLink": "https://commons.wikimedia.org/wiki/File:FEBO,_Amsterdam_(July_2022)_02.jpg"
+ },
+ "sh_00": {
+  "img": "/images/sh_00.jpg",
+  "imgCredit": "Foto: The Drug Users Bible · CC BY 2.0",
+  "imgLink": "https://commons.wikimedia.org/wiki/File:Prix_d%27Ami_Coffeeshop,_Amsterdam.jpg"
  },
  "sh_01": {
   "img": "/images/sh_01.jpg",
@@ -49,6 +59,11 @@ module.exports = {
   "img": "/images/sh_05.jpg",
   "imgCredit": "Foto: The Drug Users Bible · CC BY 2.0",
   "imgLink": "https://commons.wikimedia.org/wiki/File:Tweede_Kamer_Coffeeshop,_Amsterdam.jpg"
+ },
+ "cl_01": {
+  "img": "/images/cl_01.jpg",
+  "imgCredit": "Foto: DigiDaan · CC BY-SA 4.0",
+  "imgLink": "https://commons.wikimedia.org/wiki/File:Melkweg_en_Rabozaal.jpg"
  },
  "cl_02": {
   "img": "/images/cl_02.jpg",
