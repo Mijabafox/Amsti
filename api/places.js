@@ -72,6 +72,13 @@ function compact(elements) {
 
 module.exports = async function handler(req, res) {
   const group = (req.query && req.query.group) || new URL(req.url, 'http://x').searchParams.get('group');
+  if (group === 'ping3') {
+    const q = '[out:json][timeout:20][bbox:52.36,4.87,52.38,4.91];nwr["amenity"="restaurant"]["name"];out center tags;';
+    const hosts = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
+    const one = async (u, m) => { const t0 = Date.now(); try { const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 25000); const r = m === 'GET' ? await fetch(u + '?data=' + encodeURIComponent(q), { signal: ctrl.signal, headers: { 'User-Agent': 'amsti-crew-guide/1.0' } }) : await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal }); const tx = await r.text(); clearTimeout(tm); return [u, m, r.status, Date.now() - t0, tx.length]; } catch (e) { return [u, m, 'ERR', Date.now() - t0, e.message]; } };
+    const out = await Promise.all(hosts.flatMap((u) => [one(u, 'GET'), one(u, 'POST')]));
+    res.setHeader('Cache-Control', 'no-store'); return res.end(JSON.stringify(out));
+  }
   if (group === 'ping2') {
     const q = '[out:json][timeout:50][bbox:52.36,4.87,52.38,4.91];nwr["amenity"="restaurant"]["name"];out center tags;';
     const t0 = Date.now();
