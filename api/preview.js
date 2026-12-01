@@ -44,7 +44,7 @@ function priceItems(html) {
   const lines = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const out = []; const seen = new Set();
   const fmt = (p) => '€ ' + p.replace('.', ',').replace(/,(\d)$/, ',$10');
-  const okName = (n) => n.length >= 3 && n.length <= 70 && /[a-zà-ÿ]{3}/i.test(n) && !BAD.test(n) && !PRICE.test(n);
+  const okName = (n) => /^[A-Za-zÀ-ÿ0-9'"„]/.test(n) && !/^(from|vanaf|ab|per|price|prices|prijs|prijzen|extra|add|vanaf ca\.?)$/i.test(n) && n.length >= 3 && n.length <= 70 && /[a-zà-ÿ]{3}/i.test(n) && !BAD.test(n) && !PRICE.test(n);
   for (let i = 0; i < lines.length && out.length < 12; i++) {
     const l = lines[i]; const m = l.match(PRICE); if (!m) continue;
     const price = m[1] || m[2]; if (/\d[.:]\d{2}\s?[-–]\s?\d/.test(l)) continue; if (!price || parseFloat(price.replace(',', '.')) > 400 || parseFloat(price.replace(',', '.')) <= 0) continue;
