@@ -82,6 +82,14 @@ module.exports = async function handler(req, res) {
     const head = html.slice(0, 300000);
     let image = meta(head, ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']);
     if (!image) { const m = head.match(/<link[^>]+rel=["']image_src["'][^>]*href=["']([^"']+)["']/i); if (m) image = m[1]; }
+    if (!image) {
+      // Kein Vorschaubild festgelegt: erstes richtiges Foto der Seite nehmen (kein Logo/Icon)
+      for (const m of html.matchAll(/<img\b[^>]*?(?:data-src|data-lazy-src|src)=["']([^"']+\.(?:jpe?g|webp)(?:\?[^"']*)?)["'][^>]*>/gi)) {
+        if (/(logo|icon|sprite|avatar|flag|badge|payment|tripadvisor|award|placeholder|pixel)/i.test(m[0])) continue;
+        const w = (m[0].match(/width=["']?(\d+)/i) || [])[1]; if (w && +w < 200) continue;
+        image = m[1]; break;
+      }
+    }
     image = image ? abs(image, finalUrl) : '';
     if (image.startsWith('http://')) image = 'https://' + image.slice(7);
     const out = {
