@@ -104,7 +104,7 @@
   let items = {};
   let lastJson = '';
   let busy = 0;
-  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', foodCuisine: 'all', adult: 'all', shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
+  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', foodCuisine: 'all', adult: 'all', q: { food: '', adult: '', shop: '', club: '' }, shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
   if (!DAYS[ui.day]) ui.day = 'fri';
 
   // ---------- Helfer ----------
@@ -500,10 +500,12 @@
       </div>
     </article>`;
   }
-  const filteredFood = () => list('food').filter((s) => (ui.foodArea === 'all' || s.area === ui.foodArea) && (ui.foodCat === 'all' || s.cat === ui.foodCat) && (ui.foodCuisine === 'all' || s.cuisine === ui.foodCuisine)).sort(byName);
-  const filteredAdult = () => list('adult').filter((s) => ui.adult === 'all' || s.kind === ui.adult).sort((a, b) => ADULT_KINDS.findIndex((k) => k[0] === a.kind) - ADULT_KINDS.findIndex((k) => k[0] === b.kind) || byName(a, b));
-  const filteredShops = () => list('shop').filter((s) => ui.shop === 'all' || s.cat === ui.shop).sort(byName);
-  const filteredClubs = () => list('club').filter((s) => ui.club === 'all' || s.age === ui.club).sort((a, b) => String(a.age).localeCompare(String(b.age)) || byName(a, b));
+  const hay = (s) => [s.name, s.desc, s.areaLabel, s.area, s.price, s.hours, s.music, s.badge, s.payment, s.kind, s.age === '21plus' ? '21+' : '18+', (keyItem('cuisine', s.cuisine) || {}).name, (keyItem('area', s.area) || {}).name].filter(Boolean).join(' ').toLowerCase();
+  const matchQ = (s, k) => { const q = (ui.q[k] || '').trim().toLowerCase(); return !q || q.split(/\s+/).every((w) => hay(s).includes(w)); };
+  const filteredFood = () => list('food').filter((s) => matchQ(s, 'food') && (ui.foodArea === 'all' || s.area === ui.foodArea) && (ui.foodCat === 'all' || s.cat === ui.foodCat) && (ui.foodCuisine === 'all' || s.cuisine === ui.foodCuisine)).sort(byName);
+  const filteredAdult = () => list('adult').filter((s) => matchQ(s, 'adult') && (ui.adult === 'all' || s.kind === ui.adult)).sort((a, b) => ADULT_KINDS.findIndex((k) => k[0] === a.kind) - ADULT_KINDS.findIndex((k) => k[0] === b.kind) || byName(a, b));
+  const filteredShops = () => list('shop').filter((s) => matchQ(s, 'shop') && (ui.shop === 'all' || s.cat === ui.shop)).sort(byName);
+  const filteredClubs = () => list('club').filter((s) => matchQ(s, 'club') && (ui.club === 'all' || s.age === ui.club)).sort((a, b) => String(a.age).localeCompare(String(b.age)) || byName(a, b));
   const FOOD_COL = { streetfood: '#D2001F', sitdown: '#1D4E89', brunch: '#E8A317' };
 
   function renderFood() {
@@ -517,7 +519,7 @@
     $('food-grid').innerHTML = filteredFood().map((s) => spotCard(s, 'food', FOOD_COL[s.cat] || '#D2001F',
       `${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
       `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`)).join('') ||
-      '<div class="empty">Keine Spots für diese Filter – oben «Alle» wählen.</div>';
+      (ui.q.food ? '<div class="empty">Nichts gefunden. Weiter unten bei «Alle Restaurants in Amsterdam» gibt es mehr.</div>' : '<div class="empty">Keine Spots für diese Filter – oben «Alle» wählen.</div>');
   }
   function renderNight() {
     filterBtns('adult-filters', ADULT_KINDS, ui.adult, 'setAdult');
@@ -925,6 +927,7 @@
   }
   ['calc-swing', 'calc-student', 'calc-coffeeshop', 'calc-clubs'].forEach((id) => $(id).addEventListener('change', renderBudgetChart));
   $('calc-food').addEventListener('input', renderBudgetChart);
+  ['food', 'adult', 'shop', 'club'].forEach((k) => $('q-' + k).addEventListener('input', (e) => { ui.q[k] = e.target.value; if (k === 'food') renderFood(); else renderNight(); refreshMaps(); pvScan(); }));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); rebuildCharts(); });
   fetch('images/hero.json').then((r) => (r.ok ? r.json() : null)).then((hc) => { if (!hc) return; $('hero-credit').textContent = String(hc.text || ''); if (safeLink(hc.link)) $('hero-credit').href = hc.link; }).catch(() => {});
 
