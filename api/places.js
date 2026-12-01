@@ -2,7 +2,7 @@
 // GET /api/places?group=food|night  -> kompakte Liste, von Vercel 24 h zwischengespeichert.
 // Daten © OpenStreetMap-Mitwirkende, ODbL.
 
-const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const MIRRORS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'];
 
 const FILTERS = {
   food: 'nwr(area.d)["amenity"~"^(restaurant|fast_food)$"]["name"];',
@@ -15,9 +15,9 @@ const FILTERS = {
 };
 
 function query(group) {
-  return `[out:json][timeout:25];
-area["name"="Amsterdam"]["admin_level"="8"]["boundary"="administrative"]->.d;
-(${FILTERS[group]});
+  // Rechteck um Amsterdam (schneller als die Stadtgrenze); Nachbarorte fliegen über die PLZ raus.
+  return `[out:json][timeout:45][bbox:52.278,4.728,52.431,5.079];
+(${FILTERS[group].replace(/\(area\.d\)/g, '')});
 out center tags;`;
 }
 
@@ -56,6 +56,8 @@ function compact(elements) {
     const key = e.type + e.id; if (seen.has(key)) continue; seen.add(key);
     const t = e.tags || {}; const lat = e.lat != null ? e.lat : e.center && e.center.lat; const lon = e.lon != null ? e.lon : e.center && e.center.lon;
     if (!t.name || lat == null) continue;
+    const pc = parseInt(String(t['addr:postcode'] || '').slice(0, 4), 10);
+    if (pc && (pc < 1011 || pc > 1109)) continue; // nicht Amsterdam
     const addr = [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:postcode']].filter(Boolean).join(', ');
     const web = (t.website || t['contact:website'] || '').trim();
     out.push([
@@ -81,11 +83,11 @@ module.exports = async function handler(req, res) {
   }
   if (!FILTERS[group]) { res.statusCode = 400; return res.end('{"error":"group fehlt"}'); }
   let lastErr = '';
-  const deadline = Date.now() + 56000;
-  for (const url of MIRRORS.concat(MIRRORS)) {
+  const deadline = Date.now() + 57000;
+  for (const url of MIRRORS) {
     const left = deadline - Date.now(); if (left < 3000) break;
     try {
-      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, 27000));
+      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, url.includes('kumi') ? 47000 : 9000));
       const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) { lastErr = 'Overpass ' + r.status; continue; }
