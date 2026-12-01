@@ -6,18 +6,20 @@
 // werden von der Integration automatisch gesetzt (KV_REST_API_URL / KV_REST_API_TOKEN
 // oder UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN). Zusätzlich: CREW_PIN.
 
-const SEED = require('./_seed.js');
+const SEEDS = require('./_seed.js');
+const ALL_SEED = Object.values(SEEDS).flat();
 
 const KEY = 'ams:items';
-const SEEDKEY = 'ams:seeded';
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote'];
+const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
+const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const USE_MEMORY = !R_URL && process.env.ALLOW_MEMORY === '1'; // nur für lokale Tests
 
-const mem = globalThis.__amsMem || (globalThis.__amsMem = { items: null });
+const mem = globalThis.__amsMem || (globalThis.__amsMem = { items: null, seededAll: false });
 
 async function redis(cmds) {
   const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', {
@@ -33,28 +35,31 @@ async function redis(cmds) {
   });
 }
 
+async function ensureSeeds() {
+  // Jede Seed-Version genau einmal schreiben; HSETNX überschreibt nie bestehende Einträge.
+  if (mem.seededAll) return;
+  const versions = Object.keys(SEEDS);
+  const flags = await redis(versions.map((v) => ['SET', seedKey(v), '1', 'NX']));
+  const cmds = [];
+  versions.forEach((v, i) => {
+    if (flags[i] === 'OK') SEEDS[v].forEach((it) => cmds.push(['HSETNX', KEY, it.id, JSON.stringify(it)]));
+  });
+  if (cmds.length) await redis(cmds);
+  mem.seededAll = true;
+}
+
 async function getAll() {
   if (USE_MEMORY) {
-    if (!mem.items) mem.items = Object.fromEntries(SEED.map((i) => [i.id, i]));
+    if (!mem.items) mem.items = Object.fromEntries(ALL_SEED.map((i) => [i.id, i]));
     return Object.values(mem.items);
   }
+  await ensureSeeds();
   const [flat] = await redis([['HGETALL', KEY]]);
-  if (flat && flat.length) {
-    const list = [];
-    for (let i = 1; i < flat.length; i += 2) {
-      try { list.push(JSON.parse(flat[i])); } catch (e) { /* kaputter Eintrag */ }
-    }
-    return list;
+  const list = [];
+  for (let i = 1; i < (flat || []).length; i += 2) {
+    try { list.push(JSON.parse(flat[i])); } catch (e) { /* kaputter Eintrag */ }
   }
-  // Leer: einmalig mit Startdaten füllen
-  const [ok] = await redis([['SET', SEEDKEY, '1', 'NX']]);
-  if (ok === 'OK') {
-    const cmd = ['HSET', KEY];
-    SEED.forEach((i) => cmd.push(i.id, JSON.stringify(i)));
-    await redis([cmd]);
-    return SEED;
-  }
-  return [];
+  return list;
 }
 
 async function put(item) {
@@ -69,7 +74,8 @@ async function del(ids) {
 
 async function reset() {
   if (USE_MEMORY) { mem.items = null; return; }
-  await redis([['DEL', KEY, SEEDKEY]]);
+  await redis([['DEL', KEY, ...Object.keys(SEEDS).map(seedKey)]]);
+  mem.seededAll = false;
 }
 
 function clean(item) {

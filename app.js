@@ -51,8 +51,19 @@
       { k: 'desc', label: 'Infos', type: 'textarea' },
       { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }
     ] },
-    check: { title: 'Checklisten-Punkt', fields: [{ k: 'text', label: 'Was ist zu tun?', req: true }] }
+    check: { title: 'Checklisten-Punkt', fields: [{ k: 'text', label: 'Was ist zu tun?', req: true }] },
+    member: { title: 'Crew-Mitglied', fields: [{ k: 'name', label: 'Name', req: true }] },
+    budget: { title: 'Budget-Posten', fields: [
+      { k: 'name', label: 'Was?', req: true, hint: 'z. B. «Shelter-Tickets» oder «Pizza Samstag»' },
+      { k: 'cat', label: 'Kategorie', type: 'select', options: [] },
+      { k: 'amount', label: 'Betrag in €', req: true, inputmode: 'decimal', hint: 'z. B. 21,50' },
+      { k: 'mode', label: 'Betrag gilt …', type: 'select', options: [['pp', 'pro Person'], ['group', 'für die ganze Gruppe (wird geteilt)']] },
+      { k: 'paidBy', label: 'Schon bezahlt von', type: 'select', options: [] }
+    ] }
   };
+  const BUDGET_CATS = [['transit', '🚇 ÖPNV'], ['tickets', '🎟️ Tickets & Attraktionen'], ['food', '🍔 Essen & Snacks'], ['shop', '🌿 Coffeeshops'], ['night', '🪩 Clubs & Drinks'], ['other', '🛍️ Sonstiges']];
+  const CAT_COLORS = { transit: '#0F4C5C', tickets: '#D95D39', food: '#E39E21', shop: '#15803D', night: '#2A9D8F', other: '#78716C' };
+  FORMS.budget.fields[1].options = BUDGET_CATS;
 
   const RULES = {
     coffeeshop: { icon: '🌿', label: 'Coffeeshops', tag: '100 € Strassenverbot', title: '🌿 Coffeeshop-Regeln & Kiffverbot in De Wallen',
@@ -88,6 +99,7 @@
   const gDir = (a, b, mode) => 'https://www.google.com/maps/dir/?api=1&origin=' + enc(a) + '&destination=' + enc(b) + '&travelmode=' + (mode || 'transit');
   const list = (type) => Object.values(items).filter((i) => i.type === type);
   const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'de');
+  const members = () => list('member').sort((a, b) => (a.order || 0) - (b.order || 0));
   const dayStops = (d) => list('stop').filter((s) => s.day === d).sort((a, b) => String(a.time).localeCompare(String(b.time)) || String(a.id).localeCompare(String(b.id)));
 
   function toast(msg) {
@@ -110,7 +122,7 @@
         let input;
         if (f.type === 'textarea') input = `<textarea name="${f.k}" rows="3" class="${base}">${esc(v)}</textarea>`;
         else if (f.type === 'select') input = `<select name="${f.k}" class="${base} bg-white">${f.options.map(([ov, ol]) => `<option value="${esc(ov)}" ${ov === v ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
-        else input = `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(v)}" ${f.req ? 'required' : ''} class="${base}" ${f.k === 'name' || f.k === 'text' ? 'autofocus' : ''} />`;
+        else input = `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(v)}" ${f.req ? 'required' : ''} ${f.inputmode ? `inputmode="${f.inputmode}" pattern="[0-9]+([.,][0-9]{1,2})?"` : ''} class="${base}" ${f.k === 'name' || f.k === 'text' ? 'autofocus' : ''} />`;
         return `<label class="block text-sm font-bold text-stone-700">${esc(f.label)}${f.req ? ' *' : ''}${input}${f.hint ? `<span class="block text-[11px] font-normal text-stone-400 mt-0.5">${esc(f.hint)}</span>` : ''}</label>`;
       }).join('') + `<div class="flex justify-end gap-2 pt-2"><button value="cancel" formnovalidate class="px-4 py-2 rounded-lg text-sm font-bold text-stone-600 hover:bg-stone-100">Abbrechen</button><button value="ok" class="px-4 py-2 rounded-lg text-sm font-bold bg-[#0F4C5C] text-white">${esc(submitLabel || 'Speichern')}</button></div>`;
       dlg.onclose = () => {
@@ -206,11 +218,19 @@
     if (!(await askName(false))) return;
     const old = id ? items[id] : null;
     const spec = FORMS[type];
-    const defaults = { day: ui.day, area: type === 'food' ? 'centrum' : '', cat: type === 'food' ? 'streetfood' : type === 'shop' ? 'lounge' : '', age: '18plus' };
-    const v = await openForm((old ? spec.title + ' bearbeiten' : spec.title + ' hinzufügen'), spec.fields, old || defaults);
+    if (type === 'budget') spec.fields[4].options = [['', '– noch offen –']].concat(members().map((m) => [m.id, m.name]));
+    const defaults = { day: ui.day, area: type === 'food' ? 'centrum' : '', cat: type === 'food' ? 'streetfood' : type === 'shop' ? 'lounge' : type === 'budget' ? 'other' : '', age: '18plus', mode: 'pp', paidBy: '' };
+    const start = old && type === 'budget' ? Object.assign({}, old, { amount: String(old.amount).replace('.', ',') }) : (old || defaults);
+    const v = await openForm((old ? spec.title + ' bearbeiten' : spec.title + ' hinzufügen'), spec.fields, start);
     if (!v) return;
+    if (type === 'budget') {
+      const n = parseFloat(String(v.amount).replace(/\s/g, '').replace(',', '.'));
+      if (!Number.isFinite(n) || n < 0) { toast('Betrag ungültig'); return; }
+      v.amount = Math.round(n * 100) / 100;
+    }
     const item = Object.assign({}, old || { id: rid(type.slice(0, 2)), type }, v, { by: me.name });
     if (type === 'check') { item.done = old ? !!old.done : false; item.order = old ? old.order : Date.now(); item.by = old ? old.by : ''; }
+    if (type === 'member' || type === 'budget') item.order = old && old.order ? old.order : Date.now();
     if ('q' in v && (!old || old.q !== v.q || old.lat == null)) {
       toast('Suche Ort…');
       const pos = await geocode(v.q);
@@ -247,7 +267,21 @@
   }
   function toggleComments(id) { ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); renderAll(); }
 
-  Object.assign(window, { editItem, deleteItem, toggleCheck, vote, addComment, toggleComments });
+  async function editLimit() {
+    const cur = items.set_limit;
+    const v = await openForm('Budget-Limit pro Person', [{ k: 'amount', label: 'Wie viel will jeder max. ausgeben (in €, ohne Hotel & Anreise)?', req: true, inputmode: 'decimal' }], { amount: cur ? String(cur.amount).replace('.', ',') : '' });
+    if (!v) return;
+    const n = parseFloat(String(v.amount).replace(',', '.'));
+    if (!Number.isFinite(n) || n <= 0) { toast('Betrag ungültig'); return; }
+    await putItem({ id: 'set_limit', type: 'setting', amount: Math.round(n * 100) / 100, by: me.name });
+  }
+  async function togglePaid(id) {
+    const it = items[id]; if (!it) return;
+    if (it.paidBy) return putItem(Object.assign({}, it, { paidBy: '' }));
+    editItem('budget', id);
+  }
+
+  Object.assign(window, { editItem, deleteItem, toggleCheck, vote, addComment, toggleComments, editLimit, togglePaid });
 
   // ---------- Bausteine ----------
   function socialBar(it, mapKey) {
@@ -370,6 +404,99 @@
     $('rule-detail-box').innerHTML = `<h4 class="font-extrabold text-stone-900 mb-2">${r.title}</h4><ul class="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">${r.points.map((p) => `<li>${p}</li>`).join('')}</ul>`;
   }
 
+  // ---------- Gemeinsames Budget ----------
+  const money = (n) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  function renderSharedBudget() {
+    const crew = members(); const n = crew.length || 3;
+    const posts = list('budget').sort((a, b) => BUDGET_CATS.findIndex((c) => c[0] === a.cat) - BUDGET_CATS.findIndex((c) => c[0] === b.cat) || (a.order || 0) - (b.order || 0));
+    const pp = (b) => (b.mode === 'group' ? b.amount / n : b.amount);
+    const total = (b) => (b.mode === 'group' ? b.amount : b.amount * n);
+    const perPerson = posts.reduce((s, b) => s + pp(b), 0);
+    const paidPosts = posts.filter((b) => b.paidBy && items[b.paidBy]);
+    const paidSum = paidPosts.reduce((s, b) => s + total(b), 0);
+    const limit = items.set_limit ? items.set_limit.amount : 0;
+    const left = limit - perPerson;
+    const pct = limit ? Math.min(100, (perPerson / limit) * 100) : 0;
+
+    // Kategorien
+    const byCat = BUDGET_CATS.map(([k, l]) => ({ k, l, v: posts.filter((b) => (b.cat || 'other') === k).reduce((s, b) => s + pp(b), 0) })).filter((c) => c.v > 0);
+    const maxCat = Math.max(1, ...byCat.map((c) => c.v));
+
+    // Abrechnung
+    let settle = '';
+    if (crew.length < 2) settle = '<p class="text-sm text-stone-500">Tragt oben mindestens 2 Crew-Mitglieder ein, dann rechnet die Seite aus, wer wem was schuldet.</p>';
+    else if (!paidPosts.length) settle = '<p class="text-sm text-stone-500">Noch nichts bezahlt. Bei einem Posten «Bezahlt?» antippen und eintragen, wer gezahlt hat.</p>';
+    else {
+      const bal = Object.fromEntries(crew.map((m) => [m.id, 0]));
+      paidPosts.forEach((b) => { const t = total(b); bal[b.paidBy] += t; crew.forEach((m) => { bal[m.id] -= t / crew.length; }); });
+      const rows = crew.map((m) => `<div class="flex justify-between text-sm py-1"><span>${esc(m.name)}</span><span class="font-bold tabular-nums ${bal[m.id] > 0.004 ? 'text-emerald-700' : bal[m.id] < -0.004 ? 'text-red-700' : 'text-stone-500'}">${bal[m.id] > 0 ? '+' : ''}${money(bal[m.id])}</span></div>`).join('');
+      const debt = crew.map((m) => ({ m, v: -bal[m.id] })).filter((x) => x.v > 0.004).sort((a, b) => b.v - a.v);
+      const cred = crew.map((m) => ({ m, v: bal[m.id] })).filter((x) => x.v > 0.004).sort((a, b) => b.v - a.v);
+      const tx = [];
+      let i = 0; let j = 0;
+      while (i < debt.length && j < cred.length) {
+        const x = Math.min(debt[i].v, cred[j].v);
+        tx.push(`<li class="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-sm"><span><strong>${esc(debt[i].m.name)}</strong> → <strong>${esc(cred[j].m.name)}</strong></span><strong class="tabular-nums whitespace-nowrap">${money(x)}</strong></li>`);
+        debt[i].v -= x; cred[j].v -= x;
+        if (debt[i].v < 0.005) i++;
+        if (cred[j].v < 0.005) j++;
+      }
+      settle = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><p class="text-xs font-bold text-stone-400 mb-1">Kontostand (bezahlt minus Anteil)</p>${rows}</div>
+        <div><p class="text-xs font-bold text-stone-400 mb-1">So gleicht ihr aus</p>${tx.length ? `<ul class="space-y-1.5">${tx.join('')}</ul>` : '<p class="text-sm text-emerald-700 font-bold">Alles ausgeglichen ✓</p>'}</div></div>`;
+    }
+
+    const catLabel = (k) => (BUDGET_CATS.find((c) => c[0] === k) || BUDGET_CATS[5])[1];
+    const rowsHtml = posts.map((b) => {
+      const payer = b.paidBy && items[b.paidBy];
+      return `<div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 border-b border-stone-100 last:border-0">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${CAT_COLORS[b.cat] || CAT_COLORS.other}"></span>
+        <div class="flex-1 min-w-[140px]"><p class="text-sm font-bold text-stone-900">${esc(b.name)}</p><p class="text-[11px] text-stone-400">${esc(catLabel(b.cat))} • ${b.mode === 'group' ? money(b.amount) + ' Gruppe' : money(b.amount) + ' p. P.'}</p></div>
+        <span class="text-sm font-extrabold tabular-nums whitespace-nowrap text-[#0F4C5C]">${money(pp(b))}<span class="text-[11px] font-semibold text-stone-400"> p. P.</span></span>
+        <button onclick="togglePaid('${b.id}')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border ${payer ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'border-stone-200 text-stone-500 hover:bg-stone-50'}">${payer ? '✓ ' + esc(payer.name) + ' hat bezahlt' : 'Bezahlt?'}</button>
+        <button onclick="editItem('budget','${b.id}')" class="text-xs text-stone-400 hover:text-stone-700" title="Bearbeiten">✎</button>
+        <button onclick="deleteItem('${b.id}')" class="text-xs text-stone-400 hover:text-red-600" title="Löschen">🗑</button>
+      </div>`;
+    }).join('');
+
+    $('shared-budget').innerHTML = `
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-[#0F4C5C]">💶 Gemeinsames Budget</h2>
+            <p class="text-sm text-stone-600 mt-1">Alle Kosten vor Ort planen, eintragen wer bezahlt hat, und am Ende sauber abrechnen. Für alle sichtbar.</p>
+          </div>
+          <button onclick="editItem('budget')" class="shrink-0 bg-[#0F4C5C] text-white text-sm font-bold px-4 py-2.5 rounded-xl">＋ Posten</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-bold text-stone-400 mr-1">Crew (${crew.length}):</span>
+          ${crew.map((m) => `<span class="inline-flex items-center gap-1 bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold pl-2.5 pr-1 py-1 rounded-full">${esc(m.name)}<button onclick="editItem('member','${m.id}')" class="px-1 text-teal-600" title="Umbenennen">✎</button><button onclick="deleteItem('${m.id}')" class="px-1 text-teal-600" title="Entfernen">✕</button></span>`).join('')}
+          <button onclick="editItem('member')" class="text-xs font-bold text-[#0F4C5C] border border-dashed border-[#0F4C5C]/40 px-2.5 py-1 rounded-full">＋ Person</button>
+          ${crew.length ? '' : '<span class="text-[11px] text-stone-400">Bis ihr Namen eintragt, wird mit 3 Personen gerechnet.</span>'}
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div class="bg-stone-50 border border-stone-200 rounded-xl p-3"><span class="text-[11px] text-stone-500 block">Geplant pro Person</span><strong class="text-xl font-extrabold text-[#0F4C5C] tabular-nums">${money(perPerson)}</strong></div>
+          <div class="bg-stone-50 border border-stone-200 rounded-xl p-3"><span class="text-[11px] text-stone-500 block">Gesamt für ${n}</span><strong class="text-xl font-extrabold text-[#D95D39] tabular-nums">${money(perPerson * n)}</strong></div>
+          <div class="bg-stone-50 border border-stone-200 rounded-xl p-3"><span class="text-[11px] text-stone-500 block">Schon bezahlt</span><strong class="text-xl font-extrabold text-emerald-700 tabular-nums">${money(paidSum)}</strong></div>
+          <button onclick="editLimit()" class="text-left bg-stone-50 border border-stone-200 hover:border-[#0F4C5C] rounded-xl p-3"><span class="text-[11px] text-stone-500 block">${limit ? 'Übrig pro Person ✎' : 'Budget-Limit'}</span><strong class="text-xl font-extrabold tabular-nums ${!limit ? 'text-stone-400' : left < 0 ? 'text-red-700' : 'text-emerald-700'}">${limit ? money(left) : '＋ festlegen'}</strong></button>
+        </div>
+        ${limit ? `<div><div class="flex justify-between text-[11px] font-bold text-stone-500 mb-1"><span>${money(perPerson)} von ${money(limit)} pro Person verplant</span><span>${Math.round((perPerson / limit) * 100)} %</span></div>
+          <div class="h-3 bg-stone-100 rounded-full overflow-hidden"><div class="h-full rounded-full ${left < 0 ? 'bg-red-600' : pct > 85 ? 'bg-amber-500' : 'bg-emerald-600'}" style="width:${pct}%"></div></div>
+          ${left < 0 ? `<p class="text-xs font-bold text-red-700 mt-1">Ihr liegt ${money(-left)} pro Person über dem Limit.</p>` : ''}</div>` : ''}
+        ${byCat.length ? `<div class="space-y-1.5">${byCat.map((c) => `<div class="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-2 text-xs"><span class="font-semibold text-stone-600 truncate">${c.l}</span><div class="h-2.5 bg-stone-100 rounded-full"><div class="h-full rounded-full" style="width:${(c.v / maxCat) * 100}%;background:${CAT_COLORS[c.k]}"></div></div><span class="font-bold tabular-nums whitespace-nowrap">${money(c.v)}</span></div>`).join('')}</div>` : ''}
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <div class="lg:col-span-3 bg-white rounded-2xl p-4 sm:p-5 border border-stone-200 shadow-sm">
+          <h3 class="text-base font-extrabold text-[#0F4C5C] mb-1">Posten</h3>
+          ${rowsHtml || '<p class="text-sm text-stone-500 py-3">Noch keine Posten. Mit «＋ Posten» loslegen.</p>'}
+        </div>
+        <div class="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-5 border border-stone-200 shadow-sm">
+          <h3 class="text-base font-extrabold text-[#0F4C5C] mb-2">🤝 Abrechnung</h3>
+          ${settle}
+          <p class="text-[11px] text-stone-400 mt-3">Bezahlte Posten werden gleichmässig auf alle Crew-Mitglieder verteilt.</p>
+        </div>
+      </div>`;
+  }
+
   // ---------- Karten ----------
   const maps = {};
   function mapBlocks() {
@@ -469,7 +596,7 @@
     const drafts = {};
     document.querySelectorAll('form[onsubmit] input[name=c]').forEach((i) => { const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (m && i.value) drafts[m[1]] = i.value; });
     const focusId = document.activeElement && document.activeElement.name === 'c' ? (document.activeElement.form.getAttribute('onsubmit').match(/'([^']+)'/) || [])[1] : null;
-    renderDay(); renderChecklist(); renderFood(); renderNight();
+    renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget();
     document.querySelectorAll('form[onsubmit] input[name=c]').forEach((i) => {
       const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (!m) return;
       if (drafts[m[1]]) i.value = drafts[m[1]];

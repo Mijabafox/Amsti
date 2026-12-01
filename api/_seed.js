@@ -185,4 +185,20 @@ shops.forEach((s, i) => items.push({ id: 'sh_' + pad(i), type: 'shop', name: s[0
 clubs.forEach((s, i) => items.push({ id: 'cl_' + pad(i), type: 'club', name: s[0], age: s[1], areaLabel: s[2], music: s[3], desc: s[4], q: s[5], lat: s[6], lng: s[7] }));
 checks.forEach((t, i) => items.push({ id: 'ck_' + pad(i), type: 'check', text: t, done: false, by: '', order: i }));
 
-module.exports = items;
+// Version 2: gemeinsames Budget (Kosten vor Ort, ohne Hotel & Anreise)
+const budget = [
+  ['GVB 72h-Ticket', 'transit', 21.5],
+  ['AMAZE Amsterdam', 'tickets', 26.95],
+  ['Light Festival Grachtenfahrt', 'tickets', 22.75],
+  ['Heineken Experience + Moco (Kombi)', 'tickets', 39],
+  ['A\'DAM Lookout', 'tickets', 16.5],
+  ['A\'DAM Over-the-Edge-Schaukel', 'tickets', 7.5],
+  ['STRAAT Museum', 'tickets', 19.5],
+  ['Blast Galaxy', 'tickets', 15],
+  ['Essen & Snacks (Fr–Mo)', 'food', 95],
+  ['Coffeeshops & Lounge-Drinks', 'shop', 35],
+  ['2 Clubnächte + Drinks', 'night', 65]
+].map((b, i) => ({ id: 'bu_' + pad(i), type: 'budget', name: b[0], cat: b[1], amount: b[2], mode: 'pp', paidBy: '', order: i + 1 }));
+
+// Jede Version wird genau einmal nachgeladen, bestehende Einträge bleiben unberührt.
+module.exports = { 1: items, 2: budget };
