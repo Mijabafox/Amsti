@@ -339,7 +339,8 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 .pvtop { position: relative; }
 .pvtop.has .cimg { display: block; }
 .pvthumb:empty { display: none; }
-.pvlinks { display: contents; }
+.pvlinks { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pvlinks:empty { width: 1px; height: 1px; }
 .exitem.hasweb { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
 .exbody { display: grid; gap: 4px; min-width: 0; }
 .exthumb { width: 96px; height: 96px; border-radius: 10px; background: var(--paper-2); overflow: hidden; }
