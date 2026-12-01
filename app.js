@@ -8,7 +8,9 @@
     sun: { label: 'Sonntag', short: 'So', date: '2026-12-06', dn: '6', sub: 'Werft & Arcade', title: 'Street-Art-Werft, Arcade & Foodhallen' },
     mon: { label: 'Montag', short: 'Mo', date: '2026-12-07', dn: '7', sub: 'Jordaan & Abreise', title: 'Check-out, Jordaan & Heimreise' }
   };
-  const FOOD_AREAS = [['all', 'Alle Viertel'], ['centrum', 'Innenstadt & Jordaan'], ['depijp', 'De Pijp'], ['noord', 'Noord / NDSM'], ['west', 'West / Oud-West']];
+  const LEGACY_AREAS = [['centrum', 'Innenstadt & Jordaan'], ['depijp', 'De Pijp'], ['noord', 'Noord / NDSM'], ['west', 'West / Oud-West']];
+  const ADULT_KINDS = [['all', 'Alle'], ['fenster', 'Fenster'], ['show', 'Shows'], ['museum', 'Museen'], ['shop', 'Shops'], ['info', 'Infos']];
+  const ADULT_ICON = { fenster: 'info', show: 'sparkles', museum: 'ticket', shop: 'star', info: 'info' };
   const FOOD_CATS = [['all', 'Alle'], ['streetfood', 'Streetfood unter 15 €'], ['sitdown', 'Sit-down 15–25 €'], ['brunch', 'Brunch & Süsses']];
   const SHOP_CATS = [['all', 'Alle'], ['lounge', 'Lounge zum Chillen'], ['quality', 'Top-Qualität']];
   const CLUB_AGES = [['all', 'Alle'], ['18plus', 'Sicher ab 18'], ['21plus', 'Erst ab 21']];
@@ -16,7 +18,7 @@
   const BUDGET_CATS = [['transit', 'ÖPNV'], ['tickets', 'Tickets & Attraktionen'], ['food', 'Essen & Snacks'], ['shop', 'Coffeeshops'], ['night', 'Clubs & Drinks'], ['other', 'Sonstiges']];
   const CAT_COLORS = { transit: '#1D4E89', tickets: '#D2001F', food: '#E8A317', shop: '#13804B', night: '#7C3AED', other: '#8A8580' };
 
-  const IMG = { k: 'img', label: 'Foto-Link (optional)', hint: 'https-Link zu einem Bild, z. B. aus Google Maps «Bild-Adresse kopieren»' };
+  const IMG = { k: 'img', label: 'Foto-Link (optional)', hint: 'https-Link direkt zu einer Bilddatei (.jpg/.png). Links von Google Maps oder Instagram funktionieren meist nicht, die sperren das Einbetten.' };
   const SRC = { k: 'priceSrc', label: 'Preis-Quelle (optional)', hint: 'z. B. «Speisekarte vor Ort, 05.12.»' };
   const FORMS = {
     stop: { title: 'Stopp', fields: [
@@ -30,9 +32,10 @@
     ] },
     food: { title: 'Food-Spot', fields: [
       { k: 'name', label: 'Name', req: true },
-      { k: 'area', label: 'Viertel (Filter)', type: 'select', options: FOOD_AREAS.slice(1) },
+      { k: 'area', label: 'Viertel', type: 'select', options: [] },
+      { k: 'cuisine', label: 'Küche', type: 'select', options: [] },
       { k: 'areaLabel', label: 'Ortsangabe' },
-      { k: 'cat', label: 'Kategorie', type: 'select', options: FOOD_CATS.slice(1) },
+      { k: 'cat', label: 'Preisklasse', type: 'select', options: FOOD_CATS.slice(1) },
       { k: 'price', label: 'Preis' }, SRC,
       { k: 'hours', label: 'Öffnungszeiten' },
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
@@ -55,6 +58,17 @@
       { k: 'desc', label: 'Infos', type: 'textarea' },
       { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
     ] },
+    adult: { title: 'Rotlicht-Eintrag', fields: [
+      { k: 'name', label: 'Name', req: true },
+      { k: 'kind', label: 'Art', type: 'select', options: ADULT_KINDS.slice(1) },
+      { k: 'areaLabel', label: 'Ortsangabe' },
+      { k: 'price', label: 'Preis' }, SRC,
+      { k: 'hours', label: 'Öffnungszeiten' },
+      { k: 'desc', label: 'Beschreibung', type: 'textarea' },
+      { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, IMG
+    ] },
+    area: { title: 'Viertel', fields: [{ k: 'name', label: 'Name des Viertels', req: true, hint: 'z. B. «Chinatown (Zeedijk)»' }] },
+    cuisine: { title: 'Küche', fields: [{ k: 'name', label: 'Art des Essens', req: true, hint: 'z. B. «Pizza», «Sushi», «Vegan»' }] },
     check: { title: 'Checklisten-Punkt', fields: [{ k: 'text', label: 'Was ist zu tun?', req: true }] },
     member: { title: 'Crew-Mitglied', fields: [{ k: 'name', label: 'Name', req: true }] },
     info: { title: 'Info', fields: [{ k: 'name', label: 'Titel', req: true }, { k: 'tel', label: 'Telefon (optional)', type: 'tel' }, { k: 'text', label: 'Details', type: 'textarea' }] },
@@ -89,7 +103,7 @@
   let items = {};
   let lastJson = '';
   let busy = 0;
-  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
+  const ui = { tab: 'plan', day: store.get('ams_day', 'fri'), foodArea: 'all', foodCat: 'all', foodCuisine: 'all', adult: 'all', shop: 'all', club: 'all', rule: 'coffeeshop', open: new Set(), sel: {} };
   if (!DAYS[ui.day]) ui.day = 'fri';
 
   // ---------- Helfer ----------
@@ -101,11 +115,16 @@
   const gSearch = (q) => 'https://www.google.com/maps/search/?api=1&query=' + enc(q);
   const gEmbed = (q) => 'https://www.google.com/maps?q=' + enc(q) + '&z=16&output=embed';
   const gDir = (a, b, mode) => 'https://www.google.com/maps/dir/?api=1' + (a ? '&origin=' + enc(a) : '') + '&destination=' + enc(b) + '&travelmode=' + (mode || 'transit');
-  const safeImg = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
+  const safeImg = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/?images\/[\w.-]+$/.test(u)) ? u : '');
+  const safeLink = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
+  const photo = (it, cls) => { const img = safeImg(it.img); if (!img) return ''; const link = safeLink(it.imgLink); const cr = it.imgCredit ? (link ? `<a class="pcredit" href="${esc(link)}" target="_blank" rel="noopener">${esc(it.imgCredit)}</a>` : `<span class="pcredit">${esc(it.imgCredit)}</span>`) : ''; return `<div class="${cls}w"><img class="${cls}" src="${esc(img)}" alt="${esc(it.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" />${cr}</div>`; };
   const list = (type) => Object.values(items).filter((i) => i.type === type);
   const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'de');
   const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
   const members = () => list('member').sort(byOrder);
+  const areaOpts = () => { const a = list('area').sort(byOrder).map((x) => [x.key || x.id, x.name]); return a.length ? a : LEGACY_AREAS; };
+  const cuisineOpts = () => list('cuisine').sort(byOrder).map((x) => [x.key || x.id, x.name]);
+  const keyItem = (type, key) => list(type).find((x) => (x.key || x.id) === key);
   const dayStops = (d) => list('stop').filter((s) => s.day === d).sort((a, b) => String(a.time).localeCompare(String(b.time)) || String(a.id).localeCompare(String(b.id)));
   const money = (n) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
@@ -129,12 +148,9 @@
   function banner(msg) { $('banner').hidden = !msg; $('banner').textContent = msg || ''; }
 
   // ---------- Theme ----------
-  window.toggleTheme = () => {
-    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
-    store.set('ams_theme', document.documentElement.dataset.theme);
-    rebuildCharts();
-  };
+  function effectiveTheme() { return document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  function applyTheme() { const t = effectiveTheme(); document.querySelectorAll('.theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === t))); }
+  window.setTheme = (mode) => { document.documentElement.dataset.theme = mode; store.set('ams_theme', mode); applyTheme(); rebuildCharts(); };
 
   // ---------- Dialog ----------
   function openForm(title, fields, values, submitLabel) {
@@ -235,7 +251,8 @@
     const old = id ? items[id] : null;
     const spec = FORMS[type];
     if (type === 'budget') spec.fields[4].options = [['', '– noch offen –']].concat(members().map((m) => [m.id, m.name]));
-    const defaults = { day: ui.day, area: type === 'food' ? 'centrum' : '', cat: type === 'food' ? 'streetfood' : type === 'shop' ? 'lounge' : type === 'budget' ? 'other' : '', age: '18plus', mode: 'pp', paidBy: '' };
+    if (type === 'food') { spec.fields[1].options = areaOpts(); spec.fields[2].options = [['', '– keine –']].concat(cuisineOpts()); }
+    const defaults = { day: ui.day, kind: ui.adult !== 'all' ? ui.adult : 'museum', cuisine: ui.foodCuisine !== 'all' ? ui.foodCuisine : '', area: type === 'food' ? (ui.foodArea !== 'all' ? ui.foodArea : (areaOpts()[0] || [''])[0]) : '', cat: type === 'food' ? 'streetfood' : type === 'shop' ? 'lounge' : type === 'budget' ? 'other' : '', age: '18plus', mode: 'pp', paidBy: '' };
     const start = old && type === 'budget' ? Object.assign({}, old, { amount: String(old.amount).replace('.', ',') }) : (old || defaults);
     const v = await openForm((old ? spec.title + ' bearbeiten' : spec.title + ' hinzufügen'), spec.fields, start);
     if (!v) return;
@@ -245,9 +262,11 @@
       v.amount = Math.round(n * 100) / 100;
     }
     if ('img' in v && v.img && !safeImg(v.img)) { toast('Foto-Link muss mit https:// beginnen'); v.img = ''; }
+    if (old && 'img' in v && v.img !== old.img) { v.imgCredit = ''; v.imgLink = ''; }
     const item = Object.assign({}, old || { id: rid(type.slice(0, 2)), type }, v, { by: me.name });
     if (type === 'check') { item.done = old ? !!old.done : false; item.order = old ? old.order : Date.now(); item.by = old ? old.by : ''; }
-    if (['member', 'budget', 'info'].includes(type)) item.order = old && old.order ? old.order : Date.now();
+    if (['member', 'budget', 'info', 'area', 'cuisine'].includes(type)) item.order = old && old.order ? old.order : Date.now();
+    if ((type === 'area' || type === 'cuisine') && !item.key) item.key = item.id;
     if ('q' in v && (!old || old.q !== v.q || old.lat == null)) {
       toast('Suche Ort…');
       const pos = await geocode(v.q);
@@ -332,50 +351,15 @@
   window.setDay = (d) => { ui.day = d; store.set('ams_day', d); ui.sel.plan = null; renderAll(); };
   window.setFoodArea = (v) => { ui.foodArea = v; renderAll(); };
   window.setFoodCat = (v) => { ui.foodCat = v; renderAll(); };
+  window.setFoodCuisine = (v) => { ui.foodCuisine = v; renderAll(); };
+  window.setAdult = (v) => { ui.adult = v; renderAll(); };
+  window.editKeyed = (type, key) => { const it = keyItem(type, key); if (it) editItem(type, it.id); };
+  window.deleteKeyed = async (type, key) => { const it = keyItem(type, key); if (!it) return; const used = list('food').filter((f) => f[type === 'area' ? 'area' : 'cuisine'] === key).length; if (used && !window.confirm(used + ' Spot(s) nutzen das noch. Trotzdem löschen? Die Spots bleiben erhalten.')) return; await delItems([it.id]); if (type === 'area') ui.foodArea = 'all'; else ui.foodCuisine = 'all'; renderAll(); };
   window.setShop = (v) => { ui.shop = v; renderAll(); };
   window.setClub = (v) => { ui.club = v; renderAll(); };
   window.setRule = (v) => { ui.rule = v; renderRules(); };
 
-  // ---------- Hero: Skyline & Countdown ----------
-  function drawSkyline() {
-    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const W = 1400, G = 156; let x = -10; let out = '';
-    const types = ['step', 'neck', 'bell', 'spout', 'neck', 'step', 'bell', 'flat'];
-    let n = 0;
-    while (x < W + 10) {
-      const w = 40 + Math.round(rnd() * 28); const bodyH = 58 + Math.round(rnd() * 52); const T = G - bodyH; const g = 18 + Math.round(rnd() * 16);
-      const t = types[(n++ * 3 + Math.floor(rnd() * 3)) % types.length];
-      const fill = rnd() > 0.5 ? '#141414' : '#262020';
-      const s = w / 6; let top = T - g;
-      let shape;
-      if (t === 'step') shape = `<polygon points="${[[x, G], [x, T - g * 0.33], [x + s, T - g * 0.33], [x + s, T - g * 0.66], [x + 2 * s, T - g * 0.66], [x + 2 * s, T - g], [x + 4 * s, T - g], [x + 4 * s, T - g * 0.66], [x + 5 * s, T - g * 0.66], [x + 5 * s, T - g * 0.33], [x + w, T - g * 0.33], [x + w, G]].map((p) => p.join(',')).join(' ')}"/>`;
-      else if (t === 'neck') shape = `<path d="M${x} ${G}V${T - g * 0.3}Q${x + w * 0.22} ${T - g * 0.34} ${x + w * 0.26} ${T - g * 0.62}V${T - g}H${x + w * 0.74}V${T - g * 0.62}Q${x + w * 0.78} ${T - g * 0.34} ${x + w} ${T - g * 0.3}V${G}Z"/>`;
-      else if (t === 'bell') shape = `<path d="M${x} ${G}V${T}C${x} ${T - g * 0.9} ${x + w * 0.3} ${T - g} ${x + w / 2} ${T - g}C${x + w * 0.7} ${T - g} ${x + w} ${T - g * 0.9} ${x + w} ${T}V${G}Z"/><circle cx="${x + w / 2}" cy="${T - g - 3}" r="3"/>`;
-      else if (t === 'spout') shape = `<polygon points="${x},${G} ${x},${T} ${x + w / 2},${T - g} ${x + w},${T} ${x + w},${G}"/>`;
-      else { shape = `<rect x="${x}" y="${T - 8}" width="${w}" height="${G - T + 8}"/><rect x="${x - 2}" y="${T - 10}" width="${w + 4}" height="4"/>`; top = T - 10; }
-      out += `<g fill="${fill}" stroke="#D2001F" stroke-width="2">${shape}</g>`;
-      // Hissbalken & Giebelfenster
-      out += `<rect x="${x + w / 2 - 1}" y="${top + 4}" width="2" height="7" fill="#3a3030"/>`;
-      if (t !== 'flat') out += `<rect x="${x + w / 2 - 4}" y="${T - g * 0.55}" width="8" height="9" rx="4" fill="${rnd() > 0.5 ? '#FFC93C' : '#3a3030'}"/>`;
-      // Fenster
-      const cols = w > 54 ? 3 : 2; const cw = w / cols;
-      for (let fy = T + 8; fy < G - 26; fy += 21) {
-        for (let c = 0; c < cols; c++) {
-          const lit = rnd() > 0.55;
-          out += `<rect x="${(x + c * cw + cw / 2 - 4).toFixed(1)}" y="${fy}" width="8" height="12" fill="${lit ? '#FFC93C' : '#3a3030'}"/>`;
-        }
-      }
-      out += `<rect x="${x + w / 2 - 5}" y="${G - 18}" width="10" height="18" fill="#3a3030"/>`;
-      x += w;
-    }
-    // Wasser mit Spiegelungen
-    let water = `<rect x="0" y="${G}" width="${W}" height="40" fill="#141414"/>`;
-    for (let i = 0; i < 60; i++) { const wx = rnd() * W; const wy = G + 6 + rnd() * 26; water += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="${(6 + rnd() * 22).toFixed(0)}" height="2" fill="${rnd() > 0.35 ? '#FFC93C' : '#D2001F'}" opacity="${(0.35 + rnd() * 0.5).toFixed(2)}"/>`; }
-    $('skyline').innerHTML = `<svg viewBox="0 0 ${W} ${G + 40}" preserveAspectRatio="xMidYMax slice">${out}${water}</svg>`;
-    const cross = '<svg viewBox="0 0 24 24"><path d="M3 3L21 21M21 3L3 21" stroke="#fff" stroke-width="5.5" stroke-linecap="square"/></svg>';
-    $('xxx').innerHTML = cross + cross + cross;
-  }
-
+  // ---------- Hero ----------
   function renderCountdown() {
     const stops = allStops(); const now = amsNowMin();
     const first = stops[0]; const last = stops[stops.length - 1];
@@ -427,17 +411,17 @@
     html += '<div class="stops">';
     if (!stops.length) html += '<div class="empty" style="margin-top:16px">Noch keine Stopps für diesen Tag.</div>';
     stops.forEach((s, i) => {
-      const prev = stops[i - 1]; const img = safeImg(s.img);
+      const prev = stops[i - 1];
       html += `<article class="stop ${s.id === nextId ? 'now' : ''}" id="card-${s.id}">
         <div><div class="time">${esc(s.time)}</div><div class="idx">${i + 1}</div></div>
         <div>
           <div class="body"><div>
             <h4>${esc(s.name)}</h4>
-            <div class="meta">${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip red">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}</div>
+            <div class="meta">${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}</div>
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
-          </div>${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}</div>
+          </div>${photo(s, 'thumb')}</div>
           ${socialBar(s, 'plan')}
         </div>
       </article>`;
@@ -460,9 +444,8 @@
 
   // ---------- Render: Spots ----------
   function spotCard(s, mapKey, color, chips, sub) {
-    const img = safeImg(s.img);
     return `<article class="card ${s.age === '21plus' ? 'warn' : ''}" id="card-${s.id}">
-      ${img ? `<img class="cimg" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;cband&quot; style=&quot;background:${color}&quot;></div>'" />` : `<div class="cband" style="background:${color}"></div>`}
+      ${photo(s, 'cimg') || `<div class="cband" style="background:${color}"></div>`}
       <div class="cb">
         <div class="meta" style="margin:0">${chips}</div>
         <h3>${esc(s.name)}</h3>
@@ -473,20 +456,30 @@
       </div>
     </article>`;
   }
-  const filteredFood = () => list('food').filter((s) => (ui.foodArea === 'all' || s.area === ui.foodArea) && (ui.foodCat === 'all' || s.cat === ui.foodCat)).sort(byName);
+  const filteredFood = () => list('food').filter((s) => (ui.foodArea === 'all' || s.area === ui.foodArea) && (ui.foodCat === 'all' || s.cat === ui.foodCat) && (ui.foodCuisine === 'all' || s.cuisine === ui.foodCuisine)).sort(byName);
+  const filteredAdult = () => list('adult').filter((s) => ui.adult === 'all' || s.kind === ui.adult).sort((a, b) => ADULT_KINDS.findIndex((k) => k[0] === a.kind) - ADULT_KINDS.findIndex((k) => k[0] === b.kind) || byName(a, b));
   const filteredShops = () => list('shop').filter((s) => ui.shop === 'all' || s.cat === ui.shop).sort(byName);
   const filteredClubs = () => list('club').filter((s) => ui.club === 'all' || s.age === ui.club).sort((a, b) => String(a.age).localeCompare(String(b.age)) || byName(a, b));
   const FOOD_COL = { streetfood: '#D2001F', sitdown: '#1D4E89', brunch: '#E8A317' };
 
   function renderFood() {
-    filterBtns('food-area', FOOD_AREAS, ui.foodArea, 'setFoodArea');
+    const manage = (type, key, label) => (key !== 'all' && keyItem(type, key) ? `<button class="fbtn" onclick="editKeyed('${type}','${esc(key)}')" aria-label="${label} umbenennen">${ic('pencil')}</button><button class="fbtn" onclick="deleteKeyed('${type}','${esc(key)}')" aria-label="${label} löschen">${ic('trash-2')}</button>` : '');
+    filterBtns('food-area', [['all', 'Alle Viertel']].concat(areaOpts()), ui.foodArea, 'setFoodArea');
+    $('food-area').insertAdjacentHTML('beforeend', manage('area', ui.foodArea, 'Viertel') + `<button class="fbtn" onclick="editItem('area')">${ic('plus')}Viertel</button>`);
+    filterBtns('food-cuisine', [['all', 'Alle Küchen']].concat(cuisineOpts()), ui.foodCuisine, 'setFoodCuisine');
+    $('food-cuisine').insertAdjacentHTML('beforeend', manage('cuisine', ui.foodCuisine, 'Küche') + `<button class="fbtn" onclick="editItem('cuisine')">${ic('plus')}Küche</button>`);
     filterBtns('food-cat', FOOD_CATS, ui.foodCat, 'setFoodCat');
+    const cuName = (k) => (keyItem('cuisine', k) || {}).name || '';
     $('food-grid').innerHTML = filteredFood().map((s) => spotCard(s, 'food', FOOD_COL[s.cat] || '#D2001F',
-      `${s.price ? `<span class="chip red">${esc(s.price)}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
+      `${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
       `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`)).join('') ||
       '<div class="empty">Keine Spots für diese Filter – oben «Alle» wählen.</div>';
   }
   function renderNight() {
+    filterBtns('adult-filters', ADULT_KINDS, ui.adult, 'setAdult');
+    $('adult-grid').innerHTML = filteredAdult().map((s) => spotCard(s, 'night', '#9D174D',
+      `<span class="chip">${ic(ADULT_ICON[s.kind] || 'info')}${esc((ADULT_KINDS.find((k) => k[0] === s.kind) || ['', 'Sonstiges'])[1])}</span>${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}`,
+      `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`)).join('') || '<div class="empty">Keine Einträge.</div>';
     filterBtns('shop-filters', SHOP_CATS, ui.shop, 'setShop');
     filterBtns('club-filters', CLUB_AGES, ui.club, 'setClub');
     $('shops-grid').innerHTML = filteredShops().map((s) => spotCard(s, 'night', '#13804B',
@@ -636,7 +629,7 @@
   function pointsFor(k) {
     if (k === 'plan') return dayStops(ui.day).map((s, i) => ({ it: s, label: String(i + 1), color: '#D2001F' }));
     if (k === 'food') return filteredFood().map((s) => ({ it: s, label: '•', color: FOOD_COL[s.cat] || '#D2001F' }));
-    return filteredShops().map((s) => ({ it: s, label: 'C', color: '#13804B' }))
+    return filteredAdult().map((s) => ({ it: s, label: 'R', color: '#9D174D' })).concat(filteredShops().map((s) => ({ it: s, label: 'C', color: '#13804B' })))
       .concat(filteredClubs().map((s) => ({ it: s, label: s.age === '21plus' ? '21' : '18', color: s.age === '21plus' ? '#141414' : '#7C3AED' })));
   }
   function drawMap(k) {
@@ -752,11 +745,12 @@
   }
   ['calc-swing', 'calc-student', 'calc-coffeeshop', 'calc-clubs'].forEach((id) => $(id).addEventListener('change', renderBudgetChart));
   $('calc-food').addEventListener('input', renderBudgetChart);
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rebuildCharts);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); rebuildCharts(); });
+  fetch('images/hero.json').then((r) => (r.ok ? r.json() : null)).then((hc) => { if (!hc) return; $('hero-credit').textContent = String(hc.text || ''); if (safeLink(hc.link)) $('hero-credit').href = hc.link; }).catch(() => {});
 
   // ---------- Start ----------
   $('me-name').textContent = me.name || 'Name setzen';
-  drawSkyline(); mapBlocks(); renderRules(); budgetValues();
+  applyTheme(); mapBlocks(); renderRules(); budgetValues();
   const legacy = { itinerary: 'plan', nightlife: 'night' };
   const h = (location.hash || '').slice(1);
   switchTab(legacy[h] || h || 'plan');

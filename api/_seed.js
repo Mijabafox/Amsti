@@ -229,5 +229,52 @@ const v3 = {
   }
 };
 
+// Version 4: Viertel & Küchen als eigene Listen, neue Food-Spots, Rotlichtviertel & Erotik
+const areas = [['centrum', 'Innenstadt & Jordaan'], ['chinatown', 'Chinatown (Zeedijk)'], ['depijp', 'De Pijp'], ['zuid', 'Oud-Zuid'], ['noord', 'Noord / NDSM'], ['west', 'West / Oud-West']]
+  .map((a, i) => ({ id: 'ar_' + a[0], type: 'area', key: a[0], name: a[1], order: i + 1 }));
+const cuisines = [['traditionell', 'Holländisch traditionell'], ['snacks', 'Pommes & Snacks'], ['burger', 'Burger & Bier'], ['steak', 'Steak'], ['ramen', 'Ramen & Nudeln'], ['asiatisch', 'Asiatisch'], ['suriname', 'Surinamisch / Indonesisch'], ['brunch', 'Brunch & Café'], ['mix', 'Streetfood-Mix']]
+  .map((c, i) => ({ id: 'cu_' + c[0], type: 'cuisine', key: c[0], name: c[1], order: i + 1 }));
+const food4 = [
+  { id: 'fo_14', type: 'food', name: 'Nam Kee', area: 'chinatown', areaLabel: 'Zeedijk (Chinatown)', cat: 'streetfood', cuisine: 'asiatisch', price: 'ca. 12–18 €', priceSrc: EST, hours: 'Mittags & abends', desc: 'Kult-Chinese mitten in Chinatown, berühmt für Austern in schwarzer Bohnensauce und Ente. Schnell, laut, günstig.', q: 'Nam Kee, Zeedijk 111, Amsterdam', lat: 52.3743, lng: 4.9001 },
+  { id: 'fo_15', type: 'food', name: 'Fou Fow Ramen', area: 'centrum', areaLabel: 'Elandsgracht (Jordaan)', cat: 'streetfood', cuisine: 'ramen', price: 'ca. 15–18 €', priceSrc: EST, hours: 'Abends, Adresse vorher checken', desc: 'Kleiner Ramen-Laden mit kräftiger Brühe. Oft Schlange, keine Reservierung.', q: 'Fou Fow Ramen, Elandsgracht 2A, Amsterdam', lat: 52.3696, lng: 4.8806 },
+  { id: 'fo_16', type: 'food', name: 'Loetje', area: 'zuid', areaLabel: 'Johannes Vermeerstraat (Oud-Zuid)', cat: 'sitdown', cuisine: 'steak', price: 'ca. 20–28 €', priceSrc: EST, hours: 'Mittags & abends', desc: 'Amsterdamer Klassiker für «Biefstuk» mit Pommes und Mayo. Gute Station vor oder nach dem Heineken-/Moco-Besuch.', q: 'Loetje, Johannes Vermeerstraat 52, Amsterdam', lat: 52.3529, lng: 4.8823 }
+];
+const adult = [
+  ['Fenster in De Wallen', 'fenster', 'Oudezijds Achterburgwal & Oudekerksplein', 'Preis vor Ort klären', 'laut Stadt bis 03:00',
+    'Sexarbeit in den Fenstern ist in den Niederlanden legal und reguliert (alles 18+). Preis und Leistung immer vorher an der Tür klären, Kondom ist Pflicht, «Nein» heisst Nein. Strassenstrich ist illegal – nur lizenzierte Fenster. Niemals fotografieren.',
+    'Oudezijds Achterburgwal, Amsterdam', 52.3729, 4.8986],
+  ['PIC – Prostitution Information Center', 'info', 'Enge Kerksteeg (bei der Oude Kerk)', 'Eintritt frei', 'Öffnungszeiten vorher checken',
+    'Infozentrum von Ex-Sexarbeiterinnen: ehrliche Antworten zu Regeln, Preisen und Etikette – auch Führungen durch De Wallen.',
+    'Prostitution Information Center, Enge Kerksteeg 3, Amsterdam', 52.3747, 4.8982],
+  ['Red Light Secrets – Museum of Prostitution', 'museum', 'Oudezijds Achterburgwal', 'ca. 15 €', 'Täglich, meist bis spät',
+    'Museum in einem echten Fensterbordell: wie Sexarbeit hier funktioniert, inklusive Blick aus dem Fenster nach draussen. Gute Einstimmung vor dem Rundgang.',
+    'Red Light Secrets Museum, Oudezijds Achterburgwal 60H, Amsterdam', 52.3737, 4.8988],
+  ['Casa Rosso', 'show', 'Oudezijds Achterburgwal', 'Preis online checken', 'Abends',
+    'Bekannteste Live-Erotik-Show der Stadt, sehr touristisch und eher Varieté als Club. Tickets mit Drinks online oft günstiger.',
+    'Casa Rosso, Oudezijds Achterburgwal 106, Amsterdam', 52.3726, 4.8985],
+  ['Sexmuseum Venustempel', 'museum', 'Damrak (nahe Centraal)', 'ca. 10 €', 'Täglich',
+    'Ältestes Sexmuseum der Welt, mehr lustig als heiss – kurzer, günstiger Stopp auf dem Weg vom Bahnhof.',
+    'Sexmuseum Amsterdam Venustempel, Damrak 18, Amsterdam', 52.3767, 4.8964],
+  ['Condomerie', 'shop', 'Warmoesstraat', 'Ab wenigen €', 'Tagsüber',
+    'Erster Kondom-Fachladen der Welt mit absurd vielen Sorten – das lustigste Mitbringsel aus De Wallen.',
+    'Condomerie, Warmoesstraat 141, Amsterdam', 52.3735, 4.8960]
+].map((a, i) => ({ id: 'ad_' + pad(i), type: 'adult', name: a[0], kind: a[1], areaLabel: a[2], price: a[3], priceSrc: EST, hours: a[4], desc: a[5], q: a[6], lat: a[7], lng: a[8] }));
+const v4 = {
+  add: [...areas, ...cuisines, ...food4, ...adult,
+    { id: 'in_04', type: 'info', name: 'Abzocke in De Wallen', text: 'Strassenverkäufer, die «Coke, Ecstasy» flüstern, verkaufen oft gefährliche Fälschungen – ignorieren. Keine «Geheimtipps» von Schleppern annehmen.', tel: '', order: 5 }],
+  patch: {
+    fo_00: { cuisine: 'snacks' }, fo_01: { cuisine: 'snacks' }, fo_02: { cuisine: 'ramen' }, fo_03: { cuisine: 'traditionell' }, fo_04: { cuisine: 'traditionell' },
+    fo_05: { cuisine: 'brunch' }, fo_06: { cuisine: 'suriname' }, fo_07: { cuisine: 'brunch' }, fo_08: { cuisine: 'burger' }, fo_09: { cuisine: 'burger' },
+    fo_10: { cuisine: 'burger' }, fo_11: { cuisine: 'mix' }, fo_12: { cuisine: 'asiatisch' }, fo_13: { cuisine: 'burger' }
+  }
+};
+
 // Jede Version wird genau einmal nachgeladen, bestehende Einträge bleiben unberührt.
-module.exports = { 1: items, 2: budget, 3: v3 };
+// Version 5: echte Fotos (Wikimedia Commons) mit Urheberangabe
+let photos = {};
+try { photos = require('./_images.js'); } catch (e) { /* noch keine Fotos */ }
+
+// Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
+const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
+
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4 }, photoVersions);

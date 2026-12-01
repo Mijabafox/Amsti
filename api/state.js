@@ -21,7 +21,7 @@ const ALL_SEED = (() => {
 const KEY = 'ams:items';
 const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
 const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info'];
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -109,7 +109,8 @@ function clean(item) {
   for (const [k, v] of Object.entries(item)) {
     if (!/^[A-Za-z]{1,20}$/.test(k)) continue;
     if (typeof v === 'string') out[k] = v.slice(0, 1500);
-    if (k === 'img' && typeof v === 'string' && v && !/^https:\/\//.test(v)) delete out[k];
+    if (k === 'img' && typeof v === 'string' && v && !/^https:\/\//.test(v) && !/^\/?images\/[\w.-]+$/.test(v)) delete out[k];
+    if (k === 'imgLink' && typeof v === 'string' && v && !/^https:\/\//.test(v)) delete out[k];
     else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
     else if (typeof v === 'boolean') out[k] = v;
   }
