@@ -362,3 +362,24 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 a.chip.star { text-decoration: none; }
 a.chip.star:hover { filter: brightness(.95); }
 .pvthumb:not(.has) { width: 1px; height: 1px; overflow: hidden; }
+
+/* ---------- Auf der Karte ausgewählt ---------- */
+.selslot:empty { display: none; }
+.selslot { margin: -14px 0 26px; border: 2px solid var(--ink); border-radius: 18px; padding: 12px; background: var(--paper-2); animation: fade .2s ease; }
+.selslot .selhead { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; margin-bottom: 10px; }
+.selslot .selhead span { display: inline-flex; align-items: center; gap: 6px; flex: 1; }
+.selslot .card { max-width: 560px; }
+.selslot .stops { border-top: 0; }
+.selslot .stop { border-bottom: 0; padding: 4px 0; }
+
+/* ---------- ÖV-Verbindungen ---------- */
+.legs { margin-top: 26px; border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
+.legs .h3 { display: flex; align-items: center; gap: 8px; }
+.leg { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; justify-items: start; }
+.leghead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14.5px; }
+.leghead .small { margin-left: 4px; }
+.legbody { display: grid; gap: 5px; width: 100%; }
+.legsum { font-size: 14px; }
+.lstep { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.lstep.walk { color: var(--ink-3); font-size: 13px; }
+.lline { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--ink); color: var(--paper); }

@@ -506,9 +506,64 @@
     if (pq) html = html.replace(/<div class="row">[\s\S]*$/, '');
     html += '<div class="stops">';
     if (!stops.length) html += `<div class="empty" style="margin-top:16px">${pq ? 'Nichts im Plan gefunden.' : 'Noch keine Stopps für diesen Tag.'}</div>`;
-    stops.forEach((s, i) => {
-      const prev = pq ? null : stops[i - 1];
-      html += `<article class="stop ${s.id === nextId ? 'now' : ''}" id="card-${s.id}">
+    stops.forEach((s, i) => { html += stopCard(s, i, pq ? null : stops[i - 1], nextId, pq); });
+    html += '</div>';
+    if (!pq && stops.length) html += legsSection(stops);
+    $('day-content').innerHTML = html;
+    rtScan();
+  }
+
+  // ---------- ÖV-Verbindungen ----------
+  const coordOf = (it) => (typeof it.lat === 'number' ? { lat: it.lat, lng: it.lng } : osmCoords(it.name));
+  const hm = (m) => { const d = new Date(m * 60000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+  const isoLocal = (m) => new Date(m * 60000).toISOString().slice(0, 16) + ':00';
+  function legsSection(stops) {
+    const legs = [];
+    for (let i = 1; i < stops.length; i++) legs.push({ a: stops[i - 1], b: stops[i], t: stopMin(stops[i]) - 5, by: 'arrive', label: 'Ankunft bis ' + stops[i].time });
+    const last = stops[stops.length - 1];
+    if (last && ui.day !== 'mon') legs.push({ a: last, b: { name: 'Hotel (ibis City West)', q: HOTEL.q, lat: HOTEL.lat, lng: HOTEL.lng }, t: stopMin(last) + 150, by: 'depart', label: 'Heimweg, Abfahrt ca. ' + hm(stopMin(last) + 150), home: true });
+    const rows = legs.map((L) => {
+      const ca = coordOf(L.a); const cb = coordOf(L.b);
+      const link = gDir(L.a.q || L.a.name, L.b.q || L.b.name, 'transit');
+      const near = ca && cb && Math.abs(ca.lat - cb.lat) < 0.0012 && Math.abs(ca.lng - cb.lng) < 0.0018;
+      const attrs = ca && cb && !near ? `data-rt="${ca.lat.toFixed(5)},${ca.lng.toFixed(5)}|${cb.lat.toFixed(5)},${cb.lng.toFixed(5)}|${isoLocal(L.t)}|${L.by}"` : '';
+      return `<div class="leg" ${attrs}>
+        <div class="leghead"><b>${esc(L.a.name)}</b>${ic('arrow-right')}<b>${esc(L.b.name)}</b><span class="small muted">${esc(L.label)}</span></div>
+        <div class="legbody">${near ? `<span class="lstep walk">${ic('footprints')}Gleich nebenan, zu Fuss</span>` : attrs ? '<span class="small muted">Verbindung wird gesucht …</span>' : '<span class="small muted">Kein Kartenpunkt, nur Link verfügbar.</span>'}</div>
+        <a class="btn sm" target="_blank" rel="noopener" href="${esc(link)}">${ic('navigation')}In Google Maps</a>
+      </div>`;
+    }).join('');
+    return `<section class="legs"><div class="row between" style="align-items:flex-end"><div><h3 class="h3">${ic('train-front', 'ic')} ÖV-Verbindungen</h3><p class="small muted" style="margin:0">Verbindung so, dass ihr ca. 5 Min. vor dem nächsten Stopp ankommt. Am Reisetag kurz in der GVB- oder 9292-App gegenchecken (Metro-Umleitung 04.–06.12.).</p></div></div>${rows || '<p class="muted">Nur ein Stopp an diesem Tag.</p>'}<p class="small muted" id="rt-note" hidden></p></section>`;
+  }
+  const rtCache = new Map(); let rtOff = false;
+  function rtIcon(type) { return /SUBWAY|METRO/.test(type) ? 'train-front-tunnel' : /TRAM|LIGHT_RAIL/.test(type) ? 'tram-front' : /FERRY/.test(type) ? 'ship' : /BUS/.test(type) ? 'bus' : 'train-front'; }
+  function rtRender(el, d) {
+    const body = el.querySelector('.legbody');
+    if (!d || d.error || d.disabled || d.none) {
+      if (d && (d.disabled || d.notEnabled)) { rtOff = true; const n = $('rt-note'); if (n) { n.hidden = false; n.textContent = 'Live-Verbindungen sind noch nicht aktiv: In Google Cloud muss zusätzlich die «Routes API» eingeschaltet und beim Schlüssel erlaubt werden. Bis dahin hilft der Google-Maps-Knopf.'; } }
+      body.innerHTML = `<span class="small muted">${d && d.none ? 'Keine ÖV-Verbindung gefunden, wohl zu Fuss.' : 'Verbindung gerade nicht abrufbar.'}</span>`;
+      return;
+    }
+    const st = d.steps.map((x) => x.m === 'W'
+      ? `<span class="lstep walk">${ic('footprints')}${x.min} Min. zu Fuss</span>`
+      : `<span class="lstep tr"><span class="lline" style="${x.color ? `background:${esc(x.color)};color:${esc(x.text || '#fff')}` : ''}">${ic(rtIcon(x.type))}${esc((x.vehicle ? x.vehicle + ' ' : '') + x.line)}</span><span><b>${esc(x.dep)}</b> ${esc(x.from)} → <b>${esc(x.arr)}</b> ${esc(x.to)}${x.head ? ` <span class="muted">(Richtung ${esc(x.head)})</span>` : ''}${x.stops ? ` · ${x.stops} Halte` : ''}</span></span>`).join('');
+    const tr = d.steps.filter((x) => x.m === 'T');
+    body.innerHTML = `<div class="legsum"><b>${d.min} Min.</b>${tr.length ? ` · ${tr.length === 1 ? 'direkt' : (tr.length - 1) + '× umsteigen'}` : ' · nur zu Fuss'}${tr[0] && tr[0].dep ? ` · los um ${esc(tr[0].dep)}` : ''}</div>${st}`;
+  }
+  function rtScan() {
+    document.querySelectorAll('.leg[data-rt]').forEach((el) => {
+      const key = el.dataset.rt;
+      if (rtOff) { rtRender(el, { disabled: true }); return; }
+      if (!rtCache.has(key)) {
+        const [o, d, t, by] = key.split('|');
+        rtCache.set(key, fetch('/api/route?o=' + o + '&d=' + d + '&t=' + enc(t) + '&by=' + by).then((r) => r.json()).catch(() => ({ error: 'Netz' })));
+      }
+      rtCache.get(key).then((d) => { if (document.body.contains(el)) rtRender(el, d); });
+    });
+  }
+
+  function stopCard(s, i, prev, nextId, pq) {
+    return `<article class="stop ${s.id === nextId ? 'now' : ''}" id="card-${s.id}">
         <div><div class="time">${esc(s.time)}</div><div class="idx">${i + 1}</div></div>
         <div>
           <div class="body"><div>
@@ -522,8 +577,6 @@
           ${socialBar(s, 'plan')}
         </div>
       </article>`;
-    });
-    $('day-content').innerHTML = html + '</div>';
   }
 
   function renderChecklist() {
@@ -561,6 +614,35 @@
   const filteredShops = () => list('shop').filter((s) => matchQ(s, 'shop') && (ui.shop === 'all' || s.cat === ui.shop)).sort(byName);
   const filteredClubs = () => list('club').filter((s) => matchQ(s, 'club') && (ui.club === 'all' || s.age === ui.club)).sort((a, b) => String(a.age).localeCompare(String(b.age)) || byName(a, b));
   const FOOD_COL = { streetfood: '#D2001F', sitdown: '#1D4E89', brunch: '#E8A317' };
+  const cuName = (k) => (keyItem('cuisine', k) || {}).name || '';
+  const foodCard = (s) => spotCard(s, 'food', FOOD_COL[s.cat] || '#D2001F',
+    `${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
+    `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`);
+  const adultCard = (s) => spotCard(s, 'night', '#9D174D',
+    `<span class="chip">${ic(ADULT_ICON[s.kind] || 'info')}${esc((ADULT_KINDS.find((k) => k[0] === s.kind) || ['', 'Sonstiges'])[1])}</span>${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}`,
+    `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`);
+  const shopCard = (s) => spotCard(s, 'night', '#13804B',
+    `<span class="chip ok">${ic(s.cat === 'quality' ? 'star' : 'sofa')}${esc(s.badge || (s.cat === 'quality' ? 'Qualität' : 'Lounge'))}</span>${s.payment ? `<span class="chip">${esc(s.payment)}</span>` : ''}`,
+    `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}</div>`);
+  const clubCard = (s) => spotCard(s, 'night', s.age === '21plus' ? '#141414' : '#7C3AED',
+    `<span class="chip ${s.age === '21plus' ? 'red' : 'ok'}">${s.age === '21plus' ? ic('triangle-alert') + 'Erst ab 21' : ic('circle-check') + 'Ab 18'}</span>${s.music ? `<span class="chip">${ic('music')}${esc(s.music)}</span>` : ''}`,
+    `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}</div>`);
+  function cardFor(it) {
+    if (!it) return '';
+    if (it.type === 'stop') { const ds = dayStops(it.day); const i = ds.findIndex((x) => x.id === it.id); return `<div class="stops">${stopCard(it, i, ds[i - 1] || null, null, false)}</div>`; }
+    return { food: foodCard, adult: adultCard, shop: shopCard, club: clubCard }[it.type](it);
+  }
+  const selOpen = {};
+  function showSel(k, id, quiet) {
+    const slot = $('sel-' + k); const it = items[id];
+    if (!slot) return;
+    if (!it) { slot.innerHTML = ''; delete selOpen[k]; return; }
+    selOpen[k] = id;
+    slot.innerHTML = `<div class="selhead"><span>${ic('map-pin')}Auf der Karte ausgewählt</span><button class="btn sm" onclick="flashCard('${id}')">In der Liste</button><button class="iconbtn" onclick="closeSel('${k}')" aria-label="Schliessen">${ic('x')}</button></div>` + cardFor(it).replace('id="card-' + id + '"', 'id="selcard-' + id + '"');
+    pvScan(slot);
+    if (!quiet) slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  window.closeSel = (k) => { delete selOpen[k]; $('sel-' + k).innerHTML = ''; };
 
   function renderFood() {
     const manage = (type, key, label) => (key !== 'all' && keyItem(type, key) ? `<button class="fbtn" onclick="editKeyed('${type}','${esc(key)}')" aria-label="${label} umbenennen">${ic('pencil')}</button><button class="fbtn" onclick="deleteKeyed('${type}','${esc(key)}')" aria-label="${label} löschen">${ic('trash-2')}</button>` : '');
@@ -569,25 +651,16 @@
     filterBtns('food-cuisine', [['all', 'Alle Küchen']].concat(cuisineOpts()), ui.foodCuisine, 'setFoodCuisine');
     $('food-cuisine').insertAdjacentHTML('beforeend', manage('cuisine', ui.foodCuisine, 'Küche') + `<button class="fbtn" onclick="editItem('cuisine')">${ic('plus')}Küche</button>`);
     filterBtns('food-cat', FOOD_CATS, ui.foodCat, 'setFoodCat');
-    const cuName = (k) => (keyItem('cuisine', k) || {}).name || '';
-    $('food-grid').innerHTML = filteredFood().map((s) => spotCard(s, 'food', FOOD_COL[s.cat] || '#D2001F',
-      `${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
-      `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`)).join('') ||
+    $('food-grid').innerHTML = filteredFood().map(foodCard).join('') ||
       (ui.q.food ? '<div class="empty">Nichts gefunden. Weiter unten bei «Alle Restaurants in Amsterdam» gibt es mehr.</div>' : '<div class="empty">Keine Spots für diese Filter – oben «Alle» wählen.</div>');
   }
   function renderNight() {
     filterBtns('adult-filters', ADULT_KINDS, ui.adult, 'setAdult');
-    $('adult-grid').innerHTML = filteredAdult().map((s) => spotCard(s, 'night', '#9D174D',
-      `<span class="chip">${ic(ADULT_ICON[s.kind] || 'info')}${esc((ADULT_KINDS.find((k) => k[0] === s.kind) || ['', 'Sonstiges'])[1])}</span>${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}`,
-      `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`)).join('') || '<div class="empty">Keine Einträge.</div>';
+    $('adult-grid').innerHTML = filteredAdult().map(adultCard).join('') || '<div class="empty">Keine Einträge.</div>';
     filterBtns('shop-filters', SHOP_CATS, ui.shop, 'setShop');
     filterBtns('club-filters', CLUB_AGES, ui.club, 'setClub');
-    $('shops-grid').innerHTML = filteredShops().map((s) => spotCard(s, 'night', '#13804B',
-      `<span class="chip ok">${ic(s.cat === 'quality' ? 'star' : 'sofa')}${esc(s.badge || (s.cat === 'quality' ? 'Qualität' : 'Lounge'))}</span>${s.payment ? `<span class="chip">${esc(s.payment)}</span>` : ''}`,
-      `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}</div>`)).join('') || '<div class="empty">Keine Coffeeshops.</div>';
-    $('clubs-grid').innerHTML = filteredClubs().map((s) => spotCard(s, 'night', s.age === '21plus' ? '#141414' : '#7C3AED',
-      `<span class="chip ${s.age === '21plus' ? 'red' : 'ok'}">${s.age === '21plus' ? ic('triangle-alert') + 'Erst ab 21' : ic('circle-check') + 'Ab 18'}</span>${s.music ? `<span class="chip">${ic('music')}${esc(s.music)}</span>` : ''}`,
-      `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}</div>`)).join('') || '<div class="empty">Keine Clubs.</div>';
+    $('shops-grid').innerHTML = filteredShops().map(shopCard).join('') || '<div class="empty">Keine Coffeeshops.</div>';
+    $('clubs-grid').innerHTML = filteredClubs().map(clubCard).join('') || '<div class="empty">Keine Clubs.</div>';
   }
   function renderRules() {
     $('rules').innerHTML = Object.entries(RULES).map(([k, r]) => `<button class="rule" aria-pressed="${k === ui.rule}" onclick="setRule('${k}')">${ic(r.icon, '')}<b>${r.label}</b><em>${r.tag}</em></button>`).join('');
@@ -739,8 +812,8 @@
     pts.forEach((p) => {
       const sel = ui.sel[k] === p.it.id;
       const mk = L.marker([p.it.lat, p.it.lng], { icon: L.divIcon({ className: '', html: `<div class="pin ${sel ? 'sel' : ''}" style="background:${p.color}"><span>${esc(p.label)}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] }), zIndexOffset: sel ? 500 : 0 });
-      mk.bindPopup(`<strong>${esc(p.it.name)}</strong>${p.it.time ? '<br>' + esc(p.it.time) + ' Uhr' : ''}<br><a href="#" onclick="flashCard('${p.it.id}');return false;">Im Plan zeigen ↓</a>`);
-      mk.on('click', () => { ui.sel[k] = p.it.id; showGoogle(k, p.it); });
+      mk.bindPopup(`<strong>${esc(p.it.name)}</strong>${p.it.time ? '<br>' + esc(p.it.time) + ' Uhr' : ''}`);
+      mk.on('click', () => { ui.sel[k] = p.it.id; showGoogle(k, p.it); showSel(k, p.it.id); });
       mk.addTo(M.layer); M.markers[p.it.id] = mk;
     });
     if (k === 'plan' && pts.length > 1) L.polyline(pts.map((p) => [p.it.lat, p.it.lng]), { color: '#141414', weight: 3, opacity: 0.55, dashArray: '6 6' }).addTo(M.layer);
@@ -874,6 +947,7 @@
       const ms = res.map(([it, i]) => {
         const m = L.marker([it[3], it[4]], { icon: L.divIcon({ className: '', html: `<div class="dot-pin" style="background:${EX_COL[it[1]] || '#D2001F'}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) });
         m.bindPopup(`<strong>${esc(it[0])}</strong><br>${esc(it[5] || '')}<br><a href="#" onclick="exShow('${g}',${i});return false;">In der Liste zeigen</a>`);
+        m.on('click', () => exShow(g, i));
         st.markers[i] = m; return m;
       });
       if (st.cluster.addLayers) st.cluster.addLayers(ms); else ms.forEach((m) => st.cluster.addLayer(m));
@@ -937,6 +1011,7 @@
       if (focusId === m[1]) i.focus();
     });
     refreshMaps();
+    Object.keys(selOpen).forEach((k) => showSel(k, selOpen[k], true));
     pvScan();
   }
 
