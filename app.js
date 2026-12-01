@@ -334,6 +334,34 @@
       fetch('/api/preview?url=' + enc(url)).then((r) => r.json()).catch(() => ({})).then((d) => { d.done = true; pvCache.set(url, Promise.resolve(d)); pvCache.get(url).v = d; resolve(d); pvActive--; pvPump(); });
     }
   }
+  const gpCache = new Map(); let gpOff = false; const gpQueue = []; let gpActive = 0;
+  function gpGet(q, lat, lng) {
+    if (gpOff) return Promise.resolve({ disabled: true });
+    if (gpCache.has(q)) return gpCache.get(q);
+    const pr = new Promise((resolve) => { gpQueue.push([q, lat, lng, resolve]); gpPump(); });
+    gpCache.set(q, pr); return pr;
+  }
+  function gpPump() {
+    while (gpActive < 3 && gpQueue.length) {
+      const [q, lat, lng, resolve] = gpQueue.shift(); gpActive++;
+      fetch('/api/gplace?q=' + enc(q) + (lat ? '&lat=' + lat + '&lng=' + lng : '')).then((r) => r.json()).catch(() => ({})).then((d) => {
+        if (d.disabled) gpOff = true; const done = Promise.resolve(d); done.v = d; gpCache.set(q, done); resolve(d); gpActive--; gpPump();
+      });
+    }
+  }
+  const fmtCount = (n) => Number(n || 0).toLocaleString('de-DE');
+  function gpApplyRating(el, d) {
+    if (!d || !d.rating) return;
+    const maps = safeLink(d.maps);
+    el.innerHTML = `<a class="chip star" ${maps ? `href="${esc(maps)}" target="_blank" rel="noopener"` : ''} title="Google-Bewertung">${ic('star')}${esc(String(d.rating).replace('.', ','))} (${fmtCount(d.count)}) Google</a>`;
+  }
+  function imgInto(el, src, credit, creditHref) {
+    const kind = el.dataset.pv; const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
+    const img = new Image(); img.className = cls; img.alt = ''; img.decoding = 'async';
+    img.onload = () => { if (img.naturalWidth < 120) return; el.innerHTML = ''; el.appendChild(img); if (kind !== 'ex' && credit) { const c = document.createElement(creditHref ? 'a' : 'span'); c.className = 'pcredit'; if (creditHref) { c.href = creditHref; c.target = '_blank'; c.rel = 'noopener nofollow'; } c.textContent = credit; el.appendChild(c); } el.classList.add('has'); };
+    img.onerror = () => { el.dataset.imgFail = '1'; if (el._fallback) el._fallback(); };
+    img.src = src;
+  }
   function pvApply(el, d) {
     if (el.dataset.pvDone) return; el.dataset.pvDone = '1';
     const kind = el.dataset.pv;
@@ -355,14 +383,26 @@
       return;
     }
     if (!safeLink(d.image)) return;
-    const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
-    const img = new Image(); img.className = cls; img.alt = ''; img.decoding = 'async';
-    img.onload = () => { if (img.naturalWidth < 120) return; el.innerHTML = ''; el.appendChild(img); const c = document.createElement('a'); c.className = 'pcredit'; c.href = d.url || el.dataset.url; c.target = '_blank'; c.rel = 'noopener nofollow'; c.textContent = 'Bild: ' + domainOf(d.url || el.dataset.url); if (kind !== 'ex') el.appendChild(c); el.classList.add('has'); };
-    img.src = '/api/img?url=' + enc(d.image);
+    imgInto(el, '/api/img?url=' + enc(d.image), 'Bild: ' + domainOf(d.url || el.dataset.url), d.url || el.dataset.url);
   }
   const pvObs = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => ents.forEach((e) => { if (!e.isIntersecting) return; pvObs.unobserve(e.target); const el = e.target; pvGet(el.dataset.url).then((d) => pvApply(el, d)); }), { rootMargin: '300px' }) : null;
+  function gpScan(root) {
+    (root || document).querySelectorAll('[data-gp]:not([data-gp-done])').forEach((el) => {
+      el.dataset.gpDone = '1';
+      const run = () => gpGet(el.dataset.q, el.dataset.lat, el.dataset.lng).then((d) => {
+        if (el.dataset.gp === 'rating') return gpApplyRating(el, d);
+        // Bild: Google-Foto, sonst Website-Vorschau
+        if (d && d.photo) { el._fallback = () => { if (el.dataset.url) { el.removeAttribute('data-pv-done'); el.dataset.pv = el.dataset.gpKind; pvGet(el.dataset.url).then((p) => pvApply(el, p)); } }; imgInto(el, '/api/gphoto?name=' + enc(d.photo), 'Foto: ' + (d.photoBy || 'Google') + ' · Google', safeLink(d.maps)); }
+        else if (el.dataset.url) pvGet(el.dataset.url).then((p) => pvApply(el, p));
+      });
+      if (pvObs2) pvObs2.observe(el); else run();
+      el._run = run;
+    });
+  }
+  const pvObs2 = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => ents.forEach((e) => { if (!e.isIntersecting) return; pvObs2.unobserve(e.target); e.target._run && e.target._run(); }), { rootMargin: '300px' }) : null;
   function pvScan(root) {
-    (root || document).querySelectorAll('[data-pv]:not([data-pv-done])').forEach((el) => {
+    gpScan(root);
+    (root || document).querySelectorAll('[data-pv]:not([data-pv-done]):not([data-gp])').forEach((el) => {
       const c = pvCache.get(el.dataset.url);
       if (c && c.v) { pvApply(el, c.v); return; }
       if (pvObs) pvObs.observe(el); else pvGet(el.dataset.url).then((d) => pvApply(el, d));
@@ -473,12 +513,12 @@
         <div>
           <div class="body"><div>
             <h4>${esc(s.name)}</h4>
-            <div class="meta">${pq ? `<span class="chip price">${esc(DAYS[s.day].short + ' ' + DAYS[s.day].dn + '.')}</span>` : ''}${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}</div>
+            <div class="meta">${pq ? `<span class="chip price">${esc(DAYS[s.day].short + ' ' + DAYS[s.day].dn + '.')}</span>` : ''}${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}<span class="gpr" data-gp="rating" data-q="${esc(gq(s))}" ${geo(s)}>${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</span></div>
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
             ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
-          </div>${photo(s, 'thumb') || (siteOf(s) ? `<div class="thumbw pvthumb" data-pv="thumb" data-url="${esc(siteOf(s))}"></div>` : '')}</div>
+          </div>${photo(s, 'thumb') || `<div class="thumbw pvthumb" data-pv="thumb" data-gp="img" data-gp-kind="thumb" data-q="${esc(gq(s))}" ${geo(s)} data-url="${esc(siteOf(s))}"></div>`}</div>
           ${socialBar(s, 'plan')}
         </div>
       </article>`;
@@ -502,9 +542,9 @@
   // ---------- Render: Spots ----------
   function spotCard(s, mapKey, color, chips, sub) {
     return `<article class="card ${s.age === '21plus' ? 'warn' : ''}" id="card-${s.id}">
-      ${photo(s, 'cimg') || (siteOf(s) ? `<div class="pvtop" data-pv="card" data-url="${esc(siteOf(s))}"><div class="cband" style="background:${color}"></div></div>` : `<div class="cband" style="background:${color}"></div>`)}
+      ${photo(s, 'cimg') || `<div class="pvtop" data-pv="card" data-gp="img" data-gp-kind="card" data-q="${esc(gq(s))}" ${geo(s)} data-url="${esc(siteOf(s))}"><div class="cband" style="background:${color}"></div></div>`}
       <div class="cb">
-        <div class="meta" style="margin:0">${chips}${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</div>
+        <div class="meta" style="margin:0">${chips}<span class="gpr" data-gp="rating" data-q="${esc(gq(s))}" ${geo(s)}>${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</span></div>
         <h3>${esc(s.name)}</h3>
         ${sub}
         ${s.priceSrc ? `<div class="src" style="margin:0">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
@@ -753,6 +793,8 @@
     }
     return null;
   }
+  const gq = (it) => String(it.q || it.name || '').slice(0, 150);
+  const geo = (it) => (typeof it.lat === 'number' ? `data-lat="${it.lat}" data-lng="${it.lng}"` : '');
   const siteOf = (it) => safeHttp(it.web) || safeHttp((osmFind(it.name) || [])[7] || '');
   const cuisineLabel = (c) => CUISINE_DE[c] || (c ? c.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase()) : '');
   const cuisinesOf = (it) => String(it[2] || '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean);

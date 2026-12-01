@@ -338,7 +338,6 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 /* ---------- Website-Vorschau ---------- */
 .pvtop { position: relative; }
 .pvtop.has .cimg { display: block; }
-.pvthumb:empty { display: none; }
 .pvlinks { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .pvlinks:empty { width: 1px; height: 1px; }
 .exitem.hasweb { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
@@ -358,3 +357,8 @@ footer button { text-decoration: underline; color: inherit; font-size: inherit; 
 .menuex .mrow b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .menuex details summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--ink-2); padding-top: 4px; }
 .menuex.small-m.has { font-size: 12.5px; padding: 6px 10px; margin: 2px 0 4px; }
+
+.gpr { display: inline-flex; min-width: 1px; min-height: 1px; }
+a.chip.star { text-decoration: none; }
+a.chip.star:hover { filter: brightness(.95); }
+.pvthumb:not(.has) { width: 1px; height: 1px; overflow: hidden; }

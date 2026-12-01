@@ -304,9 +304,10 @@ const W = {
   fo_08: 'https://brouwerijtroost.nl', fo_09: 'https://noorderlichtcafe.nl', fo_10: 'https://pllek.nl', fo_11: 'https://foodhallen.nl',
   fo_13: 'https://brouwerijtroost.nl', cl_00: 'https://www.shelteramsterdam.nl', cl_01: 'https://www.melkweg.nl', cl_02: 'https://www.paradiso.nl'
 };
+const v8 = { patch: { fo_06: { web: 'https://spangmakandra.nl' }, fo_21: { web: 'https://vanstapele.com/en' } } };
 const v7 = { patch: Object.fromEntries(Object.entries(W).map(([id, web]) => [id, { web }])) };
 
 // Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
 const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
 
-module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7 }, photoVersions);
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7, 8: v8 }, photoVersions);
