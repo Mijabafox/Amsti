@@ -1,0 +1,142 @@
+// Gemeinsamer Speicher für den Crew-Guide (Vercel Serverless Function).
+// GET  /api/state            -> alle Einträge
+// POST /api/state {op, ...}  -> Eintrag speichern/löschen (Header x-crew-pin nötig)
+//
+// Speicher: Upstash Redis (über den Vercel Marketplace). Benötigte Env-Variablen
+// werden von der Integration automatisch gesetzt (KV_REST_API_URL / KV_REST_API_TOKEN
+// oder UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN). Zusätzlich: CREW_PIN.
+
+const SEED = require('./_seed.js');
+
+const KEY = 'ams:items';
+const SEEDKEY = 'ams:seeded';
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote'];
+const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
+
+const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const USE_MEMORY = !R_URL && process.env.ALLOW_MEMORY === '1'; // nur für lokale Tests
+
+const mem = globalThis.__amsMem || (globalThis.__amsMem = { items: null });
+
+async function redis(cmds) {
+  const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + R_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cmds)
+  });
+  if (!r.ok) throw new Error('Redis antwortet mit ' + r.status);
+  const out = await r.json();
+  return out.map((x) => {
+    if (x.error) throw new Error(x.error);
+    return x.result;
+  });
+}
+
+async function getAll() {
+  if (USE_MEMORY) {
+    if (!mem.items) mem.items = Object.fromEntries(SEED.map((i) => [i.id, i]));
+    return Object.values(mem.items);
+  }
+  const [flat] = await redis([['HGETALL', KEY]]);
+  if (flat && flat.length) {
+    const list = [];
+    for (let i = 1; i < flat.length; i += 2) {
+      try { list.push(JSON.parse(flat[i])); } catch (e) { /* kaputter Eintrag */ }
+    }
+    return list;
+  }
+  // Leer: einmalig mit Startdaten füllen
+  const [ok] = await redis([['SET', SEEDKEY, '1', 'NX']]);
+  if (ok === 'OK') {
+    const cmd = ['HSET', KEY];
+    SEED.forEach((i) => cmd.push(i.id, JSON.stringify(i)));
+    await redis([cmd]);
+    return SEED;
+  }
+  return [];
+}
+
+async function put(item) {
+  if (USE_MEMORY) { mem.items[item.id] = item; return; }
+  await redis([['HSET', KEY, item.id, JSON.stringify(item)]]);
+}
+
+async function del(ids) {
+  if (USE_MEMORY) { ids.forEach((id) => delete mem.items[id]); return; }
+  await redis([['HDEL', KEY, ...ids]]);
+}
+
+async function reset() {
+  if (USE_MEMORY) { mem.items = null; return; }
+  await redis([['DEL', KEY, SEEDKEY]]);
+}
+
+function clean(item) {
+  if (!item || typeof item !== 'object') return null;
+  if (!ID_RE.test(String(item.id || ''))) return null;
+  if (!TYPES.includes(item.type)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (!/^[A-Za-z]{1,20}$/.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 1500);
+    else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    else if (typeof v === 'boolean') out[k] = v;
+  }
+  out.updatedAt = Date.now();
+  if (JSON.stringify(out).length > 6000) return null;
+  return out;
+}
+
+function send(res, status, data) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(data));
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+module.exports = async function handler(req, res) {
+  if (!R_URL && !USE_MEMORY) {
+    return send(res, 503, { error: 'Speicher nicht verbunden: Upstash Redis in Vercel unter Storage hinzufügen und neu deployen.' });
+  }
+  try {
+    if (req.method === 'GET') {
+      const items = await getAll();
+      return send(res, 200, { items, storage: USE_MEMORY ? 'memory' : 'redis', pinSet: !!process.env.CREW_PIN });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'Methode nicht erlaubt' });
+
+    const pin = process.env.CREW_PIN;
+    if (!pin) return send(res, 503, { error: 'CREW_PIN ist in Vercel nicht gesetzt.' });
+    if (String(req.headers['x-crew-pin'] || '') !== pin) return send(res, 401, { error: 'PIN falsch' });
+
+    const body = await readBody(req);
+    if (body.op === 'put') {
+      const item = clean(body.item);
+      if (!item) return send(res, 400, { error: 'Ungültiger Eintrag' });
+      await put(item);
+      return send(res, 200, { ok: true, item });
+    }
+    if (body.op === 'del') {
+      const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).filter((id) => ID_RE.test(String(id || ''))).slice(0, 200);
+      if (!ids.length) return send(res, 400, { error: 'Keine ID' });
+      await del(ids);
+      return send(res, 200, { ok: true });
+    }
+    if (body.op === 'reset') {
+      await reset();
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 400, { error: 'Unbekannte Aktion' });
+  } catch (e) {
+    return send(res, 500, { error: 'Serverfehler: ' + e.message });
+  }
+};

@@ -1,0 +1,6 @@
+{
+  "name": "amsti",
+  "private": true,
+  "description": "Amsterdam Crew-Guide mit gemeinsam bearbeitbarem Plan",
+  "engines": { "node": ">=18" }
+}

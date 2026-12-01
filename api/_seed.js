@@ -1,0 +1,188 @@
+// Startdaten: werden einmalig in die Datenbank geschrieben, wenn sie leer ist.
+// Danach werden alle Änderungen direkt auf der Website gemacht.
+
+const HOTEL_Q = 'ibis Amsterdam City West, Transformatorweg 36, 1014 AK Amsterdam';
+
+const stops = [
+  // Freitag
+  ['fri', '16:00', 'Check-in im ibis Amsterdam City West', 'Westpoort', 'Im Hotelpreis',
+    'Zimmer beziehen, Wertsachen verstauen und das GVB-72h-Ticket (21,50 €) in der GVB-App aktivieren. Physische Ausweise + Karte/Bargeld einstecken!',
+    HOTEL_Q, 52.3869, 4.8530],
+  ['fri', '17:00', 'AMAZE Amsterdam (5 Min. vom Hotel)', 'Westpoort', 'ca. 27 € (Studis ca. 22 €)',
+    'Einstündiges audiovisuelles Erlebnis der Macher von ID&T mit Lasern, Nebel und Club-Sound. Öffnungszeiten wechseln je nach Saison (dienstags zu) – Zeitslot beim Online-Buchen checken.',
+    'AMAZE Amsterdam, Elementenstraat 25, Amsterdam', 52.3893, 4.8472],
+  ['fri', '18:30', 'Ab in die Innenstadt (Centraal Station)', 'Innenstadt', 'Im 72h-Ticket',
+    'Mit Bus 22 vor dem Hotel oder Metro M51 ab Isolatorweg in ca. 12–15 Min. zur Centraal Station.',
+    'Amsterdam Centraal', 52.3791, 4.9003],
+  ['fri', '19:30', 'Amsterdam Light Festival Grachtenfahrt', 'Grachtengürtel', 'ab ca. 23 €',
+    '15. Ausgabe vom 26.11.2026 bis 17.01.2027, Lichter täglich 16:30–23:00 Uhr. Stromma startet am Damrak Pier 4, KINboat ab Centraal (oft inkl. Glühwein/Snack).',
+    'Stromma Damrak Pier 4, Amsterdam', 52.3765, 4.8960],
+  ['fri', '21:00', 'Rotlichtviertel (De Wallen) & Coffeeshop-Abend', 'De Wallen', 'Eintritt frei (Shops 18+)',
+    'Spaziergang vom Dam über Oudezijds Voorburgwal & Achterburgwal bis zum Nieuwmarkt. Keine Fotos von den Fenstern, nicht auf der Strasse kiffen oder trinken! Danach in die Lounge von Prix d\'Ami oder Abraxas.',
+    'Oude Kerk, Oudekerksplein 23, Amsterdam', 52.3744, 4.8980],
+  ['fri', '23:15', 'Late-Night-Pommes & Party am Leidseplein', 'Leidseplein', 'Pommes ab 3,50 €',
+    'Am FEBO-Automaten snacken und im Melkweg oder Paradiso weiterfeiern (Alterslimit je Event auf der Website prüfen). Heimweg per Nachtbus N81 ab Centraal.',
+    'Leidseplein, Amsterdam', 52.3641, 4.8828],
+  // Samstag
+  ['sat', '10:00', 'Fahrt nach De Pijp zum Albert Cuyp Markt', 'De Pijp', 'Im 72h-Ticket',
+    'Metro M51 bis Centraal, dort in die Noord/Zuidlijn (M52) bis Station De Pijp umsteigen.',
+    'Station De Pijp, Amsterdam', 52.3545, 4.8920],
+  ['sat', '10:30', 'Albert Cuyp Markt & Brunch', 'De Pijp', '20–30 € Bargeld mitnehmen',
+    'Mo–Sa ca. 9–17 Uhr, sonntags zu. Probieren: warme Stroopwafels bei Rudi\'s (ca. 2–3 €), Broodje Haring oder Brunch bei Omelegg.',
+    'Albert Cuyp Market, Amsterdam', 52.3558, 4.8937],
+  ['sat', '13:00', 'Kombi: Heineken Experience & Moco Museum (18+)', 'Museumplein', '39 € Kombi-Ticket',
+    'Online vorab buchen (spart einiges gegenüber Einzeltickets). Erst Heineken-Tour inkl. Bier (Sa ca. 10:30–19:30, letzter Einlass ca. 17:15), dann ca. 10 Min. zu Fuss ins Moco Museum (Banksy & Digital Art).',
+    'Heineken Experience, Stadhouderskade 78, Amsterdam', 52.3578, 4.8918],
+  ['sat', '16:30', 'Innenstadt-Loop: De 9 Straatjes, Spui & Boerejongens', 'Innenstadt', 'Kostenlos / individuell',
+    'Durch die neun Grachtengassen bummeln, am Spui Kult-Pommes bei Vleminckx holen und optional bei Boerejongens Centrum oder Tweede Kamer vorbeischauen.',
+    'De 9 Straatjes, Amsterdam', 52.3704, 4.8850],
+  ['sat', '19:30', 'Fähre F3 nach Noord & A\'DAM LOOKOUT', 'Amsterdam-Noord', '16,50 € (+7,50 € Schaukel)',
+    'Hinter Centraal die kostenlose Fähre F3 (Buiksloterweg) nehmen. Oben 360°-Blick auf 100 m Höhe und auf der Over-the-Edge-Schaukel über den Rand schwingen. Am Turm nur Kartenzahlung.',
+    'A\'DAM Lookout, Overhoeksplein 5, Amsterdam', 52.3843, 4.9022],
+  ['sat', '22:30', 'Madam Skybar & Clubnacht im Shelter', 'Amsterdam-Noord', 'Tickets online sichern',
+    'Drinks oben im Madam, danach in den Underground-Club Shelter im Keller des Turms. Shelter ist 18+ (einzelne Events 21+, Ticketseite checken), komplett bargeldlos, Handykamera wird abgeklebt. Heimweg per F3 + Nachtbus N81.',
+    'Shelter, Overhoeksplein 1, Amsterdam', 52.3841, 4.9017],
+  // Sonntag
+  ['sun', '10:00', 'Ausschlafen & Hotelfrühstück', 'Hotel', 'Je nach Buchung',
+    'Am Wochenende gibt es im ibis Frühstück bis ca. 11:00 Uhr.',
+    HOTEL_Q, 52.3869, 4.8530],
+  ['sun', '11:30', 'Fähre F4 zur NDSM-Werft', 'Amsterdam-Noord', 'Kostenlose Fähre',
+    'Bis Centraal, hinter dem Bahnhof die Fähre F4 Richtung NDSM-Werf nehmen (ca. 14 Min. über das IJ).',
+    'NDSM-Werf veerpont, Amsterdam', 52.4005, 4.8930],
+  ['sun', '12:30', 'STRAAT Museum (Street-Art-Halle)', 'NDSM-Werf', '19,50 € (Studis 13,50 €)',
+    'Über 160 riesige Street-Art-Werke in einer alten Schiffbauhalle (So 10–17 Uhr). Im Winter warm anziehen! Danach Kaffee bei Noorderlicht oder Pllek.',
+    'STRAAT Museum, NDSM-Plein 1, Amsterdam', 52.4010, 4.8920],
+  ['sun', '15:00', 'Blast Galaxy Arcade', 'Amsterdam-Noord', 'ca. 12,50–15 € Flatrate',
+    'Einmal zahlen, unbegrenzt an über 100 Retro-Automaten zocken. Achtung: Adresse und Öffnungszeiten sind im Netz widersprüchlich – vorher auf blastgalaxy.nl prüfen.',
+    'Blast Galaxy, Amsterdam', 52.4012, 4.8975],
+  ['sun', '18:30', 'Dinner in den Foodhallen', 'Oud-West', 'ca. 12–22 €',
+    'Über 20 Streetfood-Stände in einem alten Tramdepot (So ca. 12–00 Uhr) – jeder holt sich, worauf er Bock hat.',
+    'Foodhallen, Hannie Dankbaarpassage 16, Amsterdam', 52.3667, 4.8682],
+  ['sun', '21:30', 'Heimweg oder Lofi Sunday Session', 'Westpoort', 'Optional',
+    'Entspannt zurück ins Hotel – oder checken, ob im Club Lofi (Basisweg 63, nahe Hotel) eine Sunday Session läuft.',
+    'Lofi, Basisweg 63, Amsterdam', 52.3895, 4.8395],
+  // Montag
+  ['mon', '10:00', 'Check-out (bis 12:00) & Gepäck', 'Hotel / Sloterdijk', 'Hotel gratis',
+    'Koffer an der 24h-Rezeption abgeben oder am Bahnhof Sloterdijk (ca. 1 km zu Fuss) in ein Schliessfach.',
+    'Station Amsterdam Sloterdijk', 52.3889, 4.8378],
+  ['mon', '10:30', 'Option A: Noordermarkt, Winkel 43 & Barney\'s', 'Jordaan', 'Kuchen & Tee ca. 8–10 €',
+    'Montags vormittags ist Trödel- & Stoffmarkt am Noordermarkt. Bei Winkel 43 den berühmten Apfelkuchen essen – wer mag, 5 Min. weiter in die Haarlemmerstraat (Barney\'s Lounge). Stimmt ab: A oder B?',
+    'Winkel 43, Noordermarkt 43, Amsterdam', 52.3800, 4.8859],
+  ['mon', '10:30', 'Option B: Souvenirs in Kalverstraat & Bloemenmarkt', 'Innenstadt', 'Individuell',
+    'Letzte Käse-Souvenirs, Stroopwafels oder Klamotten in der Kalverstraat und am schwimmenden Blumenmarkt besorgen. Stimmt ab: A oder B?',
+    'Bloemenmarkt, Singel, Amsterdam', 52.3667, 4.8916]
+];
+
+const food = [
+  ['Vlaams Friteshuis Vleminckx', 'centrum', 'Innenstadt (Spui)', 'streetfood', 'ab 3,50 €', 'Täglich ca. 11–19 Uhr, Do länger',
+    'Kult-Pommes im Papierkegel mit über 25 Saucen. Tipp: «Patatje Oorlog» (Erdnusssauce, Mayo & Zwiebeln).',
+    'Vlaams Friteshuis Vleminckx, Voetboogstraat 33, Amsterdam', 52.3676, 4.8899],
+  ['FEBO (Snack-Automat)', 'centrum', 'Innenstadt / Leidsestraat', 'streetfood', 'ca. 2,50–5 €', 'Bis spät nachts',
+    'Typisch holländisch: Kroket, Frikandel oder Kaassoufflé per Karte direkt aus der Wand ziehen.',
+    'FEBO Leidsestraat, Amsterdam', 52.3655, 4.8845],
+  ['Xi\'an Delicious Food', 'centrum', 'Nahe Leidseplein', 'streetfood', 'ca. 9–14 €', 'Mittags & abends',
+    'Handgezogene Nudeln, Dumplings und «Chinese Burger» – günstige Grundlage vor dem Feiern.',
+    'Xi\'an Delicious Food, Lange Leidsedwarsstraat, Amsterdam', 52.3640, 4.8838],
+  ['Café de Reiger', 'centrum', 'Jordaan', 'sitdown', 'ca. 16–22 €', 'Abends',
+    'Authentisches braunes Café mit richtig guter Küche und entspannter Atmosphäre.',
+    'Cafe de Reiger, Nieuwe Leliestraat 34, Amsterdam', 52.3765, 4.8810],
+  ['Moeders', 'centrum', 'Jordaan', 'sitdown', 'ca. 15–20 €', 'Abends (reservieren!)',
+    'Holländische Hausmannskost (Stamppot, Erbsensuppe) umgeben von tausenden Mutter-Fotos.',
+    'Moeders, Rozengracht 251, Amsterdam', 52.3728, 4.8775],
+  ['Winkel 43', 'centrum', 'Noordermarkt (Jordaan)', 'brunch', 'ca. 5–10 €', 'Mo ab morgens',
+    'Der berühmteste Apfelkuchen Amsterdams mit einer Riesenportion Sahne.',
+    'Winkel 43, Noordermarkt 43, Amsterdam', 52.3800, 4.8859],
+  ['Warung Spang Makandra', 'depijp', 'De Pijp', 'streetfood', 'ca. 9–12 € (nur bar!)', 'Mittags & abends',
+    'Surinamisch-javanische Küche (Roti & Erdnusssuppe). Riesenportionen für wenig Geld.',
+    'Warung Spang Makandra, Gerard Doustraat 39, Amsterdam', 52.3569, 4.8908],
+  ['Omelegg – De Pijp', 'depijp', 'De Pijp', 'brunch', 'ca. 6–12 €', 'Wochenende ab morgens',
+    'Beliebter Brunch-Spot für kreative Omeletts. Früh kommen, keine Reservierung.',
+    'Omelegg, Ferdinand Bolstraat 143, Amsterdam', 52.3536, 4.8925],
+  ['Brouwerij Troost De Pijp', 'depijp', 'De Pijp', 'sitdown', 'ca. 15–22 €', 'Mittags & abends',
+    'Eigene Craft-Biere, Burger und Flammkuchen in einer ehemaligen Klosterbrauerei.',
+    'Brouwerij Troost, Cornelis Troostplein 21, Amsterdam', 52.3500, 4.8890],
+  ['Café Noorderlicht', 'noord', 'NDSM-Werf', 'sitdown', 'ca. 12–20 €', 'Mi–So',
+    'Gewächshaus-Café direkt am Wasser mit Burgern, Pommes und Lagerfeuer-Vibe.',
+    'Noorderlicht Cafe, NDSM-Plein 102, Amsterdam', 52.4017, 4.8905],
+  ['Pllek', 'noord', 'NDSM-Werf', 'sitdown', 'ca. 16–24 €', 'Täglich',
+    'Strandbar aus Schiffscontainern mit Blick über das IJ – perfekt nach dem STRAAT Museum.',
+    'Pllek, TT. Neveritaweg 59, Amsterdam', 52.3996, 4.8935],
+  ['Foodhallen', 'west', 'Oud-West', 'sitdown', 'ca. 12–22 €', 'Täglich ab 12 Uhr',
+    'Über 20 Streetfood-Stände (Bao, Bitterballen, Tacos, Burger) plus Bars in einer historischen Halle.',
+    'Foodhallen, Hannie Dankbaarpassage 16, Amsterdam', 52.3667, 4.8682],
+  ['Dumplings (Nassauplein)', 'west', 'Westerpark', 'streetfood', 'ca. 4–14 €', 'Tagsüber & abends',
+    'Kult-Imbiss am Westerpark auf dem Weg vom Hotel ins Zentrum.',
+    'Dumplings, Nassauplein 60, Amsterdam', 52.3864, 4.8808],
+  ['Brouwerij Troost Westergas', 'west', 'Westerpark (Hotelnähe)', 'sitdown', 'ca. 15–22 €', 'Mittags & abends',
+    'Brauhaus-Küche, Burger und frisches Craft-Bier im Westerpark.',
+    'Brouwerij Troost Westergas, Pazzanistraat 27, Amsterdam', 52.3863, 4.8742]
+];
+
+const shops = [
+  ['Prix d\'Ami', 'lounge', 'Riesige Lounge', 'Innenstadt (2 Min. ab Centraal)', 'Karte & bar',
+    'Grosser Coffeeshop auf mehreren Etagen mit Sofas, Billard, Snacks und grossen Screens. Gut für Gruppen.',
+    'Prix d\'Ami, Haringpakkerssteeg 3, Amsterdam', 52.3768, 4.8950],
+  ['Abraxas', 'lounge', 'Versteckte Gasse', 'Innenstadt (nahe Kalverstraat)', 'Karte & bar',
+    'Versteckt in der Jonge Roelensteeg mit verwinkeltem Interieur über mehrere Ebenen.',
+    'Coffeeshop Abraxas, Jonge Roelensteeg 12, Amsterdam', 52.3712, 4.8910],
+  ['Boerejongens Centrum', 'quality', 'Top-Beratung', 'Innenstadt (Utrechtsestraat)', 'Karte & bar (meist Take-away)',
+    'Sieht aus wie eine edle Apotheke – bekannt für sehr gute Qualität und Beratung.',
+    'Boerejongens Centrum, Utrechtsestraat 21, Amsterdam', 52.3644, 4.8970],
+  ['Barney\'s Lounge', 'lounge', 'Moderne Lounge', 'Haarlemmerstraat (nahe Jordaan)', 'Karte & bar',
+    'Moderne Lounge mit guten Sitzplätzen und kalten Drinks – auf dem Weg in den Jordaan.',
+    'Barney\'s Lounge, Haarlemmerstraat 105, Amsterdam', 52.3816, 4.8895],
+  ['The Bulldog The First', 'lounge', 'Kult-Spot De Wallen', 'Rotlichtviertel', 'Karte & bar',
+    'Ältester Coffeeshop der Stadt (seit 1975) mitten in De Wallen – touristisch, aber kultig.',
+    'The Bulldog The First, Oudezijds Voorburgwal 90, Amsterdam', 52.3740, 4.8977],
+  ['Tweede Kamer', 'quality', 'Tradition & Qualität', 'Innenstadt (nahe Spui)', 'Karte & bar',
+    'Kleiner klassischer Coffeeshop mit Holzoptik und sehr guter Auswahl – eher für einen kurzen Stopp.',
+    'Coffeeshop Tweede Kamer, Heisteeg 6, Amsterdam', 52.3687, 4.8880]
+];
+
+const clubs = [
+  ['Shelter', '18plus', 'Noord (unter dem A\'DAM-Turm)', 'Techno / House',
+    '18+ laut Hausregeln, einzelne Events 21+ (Ticketseite checken). Komplett bargeldlos, Handykamera wird abgeklebt, keine Anzüge oder Fussballtrikots.',
+    'Shelter, Overhoeksplein 1, Amsterdam', 52.3841, 4.9017],
+  ['Melkweg', '18plus', 'Leidseplein', 'Hip-Hop / Pop / Electro / Live',
+    'Legendärer Laden mit mehreren Sälen. Vorab auf der Website prüfen, ob die Party 18+ ist.',
+    'Melkweg, Lijnbaansgracht 234a, Amsterdam', 52.3648, 4.8810],
+  ['Paradiso', '18plus', 'Nahe Leidseplein', 'Indie / Electro / Clubnächte',
+    'Kult-Location in einer alten Kirche, junges Publikum. Tickets vorab online sichern.',
+    'Paradiso, Weteringschans 6-8, Amsterdam', 52.3622, 4.8838],
+  ['Escape', '18plus', 'Rembrandtplein', 'House / Electro / R&B',
+    'Grosser Mainstream-Club mit starker Lichtshow und jungem Publikum. Gepflegter Casual-Look.',
+    'Escape, Rembrandtplein 11, Amsterdam', 52.3663, 4.8968],
+  ['Lofi', '18plus', 'Westpoort (nahe Hotel)', 'Underground / Electronic',
+    'Direkt beim Hotel, oft entspannte Sunday Sessions. Alterslimit je Event checken.',
+    'Lofi, Basisweg 63, Amsterdam', 52.3895, 4.8395],
+  ['Jimmy Woo', '21plus', 'Leidseplein', 'Urban / Commercial',
+    'Laut ADE-Angaben 21+. Wenn einer von euch 19 oder 20 ist, werdet ihr abgewiesen.',
+    'Jimmy Woo, Korte Leidsedwarsstraat 18, Amsterdam', 52.3637, 4.8822],
+  ['Chicago Social Club', '21plus', 'Leidseplein', 'Urban / Commercial',
+    'Generell 21+ (einzelne Abende 18+). Nur physischer Ausweis, kein Foto.',
+    'Chicago Social Club, Leidseplein 12, Amsterdam', 52.3640, 4.8825],
+  ['Supperclub', '21plus', 'Singel', 'Club / Show',
+    'Clubnächte laut eigenen Regeln 21+.',
+    'Supperclub, Singel 460, Amsterdam', 52.3672, 4.8907]
+];
+
+const checks = [
+  'Physische Ausweise / Reisepässe (Pflicht für Hotel, Clubs & Coffeeshops!)',
+  'Kredit-/Debitkarte + 40–50 € Bargeld für Märkte & Coffeeshops',
+  'AMAZE Ticket online buchen (ca. 27 €, Zeitslot Fr 17 Uhr)',
+  'Light Festival Grachtenfahrt (Stromma/KINboat für Fr Abend)',
+  'Kombi-Ticket Moco Museum + Heineken Experience (39 €)',
+  'A\'DAM Lookout + Schaukel online (16,50 € + 7,50 €)',
+  'Shelter-Tickets für Samstag',
+  'Apps geladen: GVB (72h-Ticket 21,50 €) & 9292'
+];
+
+const pad = (n) => String(n).padStart(2, '0');
+const items = [];
+stops.forEach((s, i) => items.push({ id: 'st_' + pad(i), type: 'stop', day: s[0], time: s[1], name: s[2], area: s[3], price: s[4], desc: s[5], q: s[6], lat: s[7], lng: s[8] }));
+food.forEach((s, i) => items.push({ id: 'fo_' + pad(i), type: 'food', name: s[0], area: s[1], areaLabel: s[2], cat: s[3], price: s[4], hours: s[5], desc: s[6], q: s[7], lat: s[8], lng: s[9] }));
+shops.forEach((s, i) => items.push({ id: 'sh_' + pad(i), type: 'shop', name: s[0], cat: s[1], badge: s[2], areaLabel: s[3], payment: s[4], desc: s[5], q: s[6], lat: s[7], lng: s[8] }));
+clubs.forEach((s, i) => items.push({ id: 'cl_' + pad(i), type: 'club', name: s[0], age: s[1], areaLabel: s[2], music: s[3], desc: s[4], q: s[5], lat: s[6], lng: s[7] }));
+checks.forEach((t, i) => items.push({ id: 'ck_' + pad(i), type: 'check', text: t, done: false, by: '', order: i }));
+
+module.exports = items;
