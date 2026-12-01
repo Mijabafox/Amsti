@@ -709,10 +709,13 @@
       }
       return null;
     };
+    $('ex-' + g + '-status').textContent = 'Wird geladen … (beim ersten Mal bis zu einer Minute)';
     const first = await getTile(0);
     if (!first) { $('ex-' + g + '-status').innerHTML = 'OpenStreetMap antwortet gerade nicht. <button class="btn sm" onclick="retryEx(\'' + g + '\')">Nochmal versuchen</button>'; delete ex[g]; return; }
     st.data = { districts: first.districts, fetched: first.fetched, items: first.items.slice() };
-    const rest = await Promise.all(Array.from({ length: (first.tiles || 1) - 1 }, (_, k) => getTile(k + 1)));
+    const todo = Array.from({ length: (first.tiles || 1) - 1 }, (_, k) => k + 1); const rest = [];
+    const worker = async () => { while (todo.length) { const t = todo.shift(); rest.push(await getTile(t)); $('ex-' + g + '-status').textContent = 'Wird geladen … ' + (rest.length + 1) + ' von ' + first.tiles; } };
+    await Promise.all([worker(), worker()]);
     const seen = new Set(st.data.items.map((it) => it[0] + it[3] + it[4]));
     let missing = 0;
     rest.forEach((j) => { if (!j) { missing++; return; } j.items.forEach((it) => { const k = it[0] + it[3] + it[4]; if (!seen.has(k)) { seen.add(k); st.data.items.push(it); } }); });

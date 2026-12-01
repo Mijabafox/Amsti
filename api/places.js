@@ -86,19 +86,21 @@ module.exports = async function handler(req, res) {
   if (!(tile >= 0 && tile < TILES[group])) { res.statusCode = 400; return res.end('{"error":"tile ungültig"}'); }
   let lastErr = '';
   const deadline = Date.now() + 57000;
-  for (const url of MIRRORS) {
+  const plan = [MIRRORS[0], MIRRORS[0], MIRRORS[0], MIRRORS[1], MIRRORS[2]];
+  for (let k = 0; k < plan.length; k++) {
+    const url = plan[k];
     const left = deadline - Date.now(); if (left < 3000) break;
     try {
-      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, url.includes('mail.ru') ? 45000 : 6000));
+      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, url.includes('mail.ru') ? 40000 : 6000));
       const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group, tile)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
       clearTimeout(timer);
-      if (!r.ok) { lastErr = 'Overpass ' + r.status; continue; }
+      if (!r.ok) { lastErr = url.split('/')[2] + ' ' + r.status; if (r.status === 429 || r.status === 504) await new Promise((ok) => setTimeout(ok, 2500 + k * 1500)); continue; }
       const data = compact((await r.json()).elements || []);
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
       return res.end(JSON.stringify(Object.assign({ group, tile, tiles: TILES[group], fetched: new Date().toISOString() }, data)));
-    } catch (e) { lastErr = e.message; }
+    } catch (e) { lastErr = url.split('/')[2] + ' ' + e.message; }
   }
   res.statusCode = 502;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
