@@ -2,6 +2,22 @@
 // GET /api/places?group=food|night  -> kompakte Liste, von Vercel 24 h zwischengespeichert.
 // Daten © OpenStreetMap-Mitwirkende, ODbL.
 
+const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+async function redis(cmds) {
+  if (!R_URL) return null;
+  try {
+    const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + R_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
+    return r.ok ? (await r.json()).map((x) => x.result) : null;
+  } catch (e) { return null; }
+}
+function sendJson(res, body, fresh) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', fresh ? 'public, s-maxage=86400, stale-while-revalidate=604800' : 'public, s-maxage=600');
+  res.end(body);
+}
+
 const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 // Amsterdam in Kacheln (Süd, West, Nord, Ost), damit jede Abfrage schnell bleibt.
@@ -85,7 +101,11 @@ module.exports = async function handler(req, res) {
   const tile = parseInt((req.query && req.query.tile) || new URL(req.url, 'http://x').searchParams.get('tile') || '0', 10);
   if (!(tile >= 0 && tile < TILES[group])) { res.statusCode = 400; return res.end('{"error":"tile ungültig"}'); }
   let lastErr = '';
-  const deadline = Date.now() + 57000;
+  // 1. Datenbank-Zwischenspeicher (überlebt Deployments)
+  const key = 'ams:places:' + group + ':' + tile;
+  const cached = await redis([['GET', key], ['GET', key + ':stale']]);
+  if (cached && cached[0]) return sendJson(res, cached[0], true);
+  const deadline = Date.now() + 55000;
   const plan = [MIRRORS[0], MIRRORS[0], MIRRORS[0], MIRRORS[1], MIRRORS[2]];
   for (let k = 0; k < plan.length; k++) {
     const url = plan[k];
@@ -96,12 +116,13 @@ module.exports = async function handler(req, res) {
       clearTimeout(timer);
       if (!r.ok) { lastErr = url.split('/')[2] + ' ' + r.status; if (r.status === 429 || r.status === 504) await new Promise((ok) => setTimeout(ok, 2500 + k * 1500)); continue; }
       const data = compact((await r.json()).elements || []);
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
-      return res.end(JSON.stringify(Object.assign({ group, tile, tiles: TILES[group], fetched: new Date().toISOString() }, data)));
+      const body = JSON.stringify(Object.assign({ group, tile, tiles: TILES[group], fetched: new Date().toISOString() }, data));
+      await redis([['SET', key, body, 'EX', '86400'], ['SET', key + ':stale', body]]);
+      return sendJson(res, body, true);
     } catch (e) { lastErr = url.split('/')[2] + ' ' + e.message; }
   }
+  // 2. OpenStreetMap down: letzten bekannten Stand liefern
+  if (cached && cached[1]) return sendJson(res, cached[1], false);
   res.statusCode = 502;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
