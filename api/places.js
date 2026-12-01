@@ -14,23 +14,29 @@ const FILTERS = {
   ].join('')
 };
 
-function query(group, districts) {
-  if (!districts) {
-    return `[out:json][timeout:55];
+function query(group) {
+  return `[out:json][timeout:25];
 area["name"="Amsterdam"]["admin_level"="8"]["boundary"="administrative"]->.d;
 (${FILTERS[group]});
 out center tags;`;
-  }
-  // Pro Stadtteil abfragen, damit jeder Ort seinem Stadtteil zugeordnet werden kann.
-  return `[out:json][timeout:55];
-area["name"="Amsterdam"]["admin_level"="8"]["boundary"="administrative"]->.a;
-rel(area.a)["boundary"="administrative"]["admin_level"="9"];
-map_to_area->.ds;
-foreach.ds->.d(
-  .d out tags;
-  (${FILTERS[group]});
-  out center tags;
-);`;
+}
+
+// Stadtteile über die Postleitzahl, sonst über den nächsten Stadtteil-Mittelpunkt
+const DISTRICTS = ['Centrum', 'Noord', 'West', 'Nieuw-West', 'Westpoort', 'Zuid', 'Oost', 'Zuidoost'];
+const CENTERS = [[52.3728, 4.8936], [52.3990, 4.9270], [52.3760, 4.8630], [52.3600, 4.8030], [52.4000, 4.8300], [52.3460, 4.8710], [52.3600, 4.9400], [52.3100, 4.9700]];
+function districtOf(pc, lat, lon) {
+  const n = parseInt(String(pc || '').slice(0, 4), 10);
+  if (n >= 1011 && n <= 1018) return 0;
+  if (n >= 1020 && n <= 1039) return 1;
+  if (n >= 1051 && n <= 1058) return 2;
+  if (n >= 1059 && n <= 1069) return 3;
+  if (n >= 1040 && n <= 1049) return 4;
+  if (n >= 1070 && n <= 1083) return 5;
+  if (n === 1019 || (n >= 1086 && n <= 1099)) return 6;
+  if (n >= 1100 && n <= 1109) return 7;
+  let best = 0; let bd = 1e9;
+  CENTERS.forEach(([a, b], i) => { const d = (a - lat) ** 2 + ((b - lon) * 0.61) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
 }
 
 function kindOf(t) {
@@ -45,9 +51,8 @@ function kindOf(t) {
 }
 
 function compact(elements) {
-  const districts = []; let cur = -1; const seen = new Set(); const out = [];
+  const seen = new Set(); const out = [];
   for (const e of elements) {
-    if (e.type === 'area') { districts.push((e.tags && e.tags.name) || ''); cur = districts.length - 1; continue; }
     const key = e.type + e.id; if (seen.has(key)) continue; seen.add(key);
     const t = e.tags || {}; const lat = e.lat != null ? e.lat : e.center && e.center.lat; const lon = e.lon != null ? e.lon : e.center && e.center.lon;
     if (!t.name || lat == null) continue;
@@ -57,25 +62,22 @@ function compact(elements) {
       String(t.name).slice(0, 80), kindOf(t), String(t.cuisine || '').slice(0, 60),
       Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5,
       addr.slice(0, 80), String(t.opening_hours || '').slice(0, 120),
-      /^https?:\/\//.test(web) ? web.slice(0, 200) : '', cur
+      /^https?:\/\//.test(web) ? web.slice(0, 200) : '', districtOf(t['addr:postcode'], lat, lon)
     ]);
   }
-  return { districts, items: out };
+  return { districts: DISTRICTS, items: out };
 }
 
 module.exports = async function handler(req, res) {
   const group = (req.query && req.query.group) || new URL(req.url, 'http://x').searchParams.get('group');
   if (!FILTERS[group]) { res.statusCode = 400; return res.end('{"error":"group fehlt"}'); }
   let lastErr = '';
-  const tries = [];
-  MIRRORS.forEach((u) => tries.push([u, true]));
-  MIRRORS.forEach((u) => tries.push([u, false]));
-  const deadline = Date.now() + 55000;
-  for (const [url, withDistricts] of tries) {
+  const deadline = Date.now() + 56000;
+  for (const url of MIRRORS.concat(MIRRORS)) {
     const left = deadline - Date.now(); if (left < 3000) break;
     try {
-      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, withDistricts ? 30000 : 25000));
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group, withDistricts)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
+      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), Math.min(left, 27000));
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) { lastErr = 'Overpass ' + r.status; continue; }
       const data = compact((await r.json()).elements || []);
