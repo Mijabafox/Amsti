@@ -36,8 +36,8 @@ function findLink(html, base, re) {
 }
 
 // Gerichte/Tickets mit Preis aus einer Seite lesen (Heuristik, klappt bei normalen HTML-Karten)
-const PRICE = /(?:€|eur|euro)\s?(\d{1,3}(?:[.,]\d{1,2})?)|(\d{1,3}[.,]\d{2})\s?(?:€|eur|euro)?/i;
-const BAD = /(total|subtotal|bezorg|delivery|verzend|shipping|cookie|gift ?card|cadeau|voucher|newsletter|copyright|©|kvk|btw|iban|tel\.?|phone|\d{4} ?[a-z]{2}\b)/i;
+const PRICE = /(?:€|\beur\b|\beuro\b)\s?(\d{1,3}(?:[.,]\d{1,2})?)(?![\d:])|(\d{1,3},\d{2})\s?(?:€|eur|euro)?\s*$/i;
+const BAD = /(total|subtotal|bezorg|delivery|verzend|shipping|cookie|gift ?card|cadeau|voucher|newsletter|copyright|©|kvk|btw|iban|tel\.?|phone|\d{4} ?[a-z]{2}\b|geopend|\bopen\b|\buur\b|keuken|kitchen|review|google|rating|online|official|discount|korting|bespaar|\bsave\b|cheaper|goedkoper|t\/m|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|[,;]$|\bvan$|\bis$)/i;
 function priceItems(html) {
   const text = decode(html.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/td|\/th|\/dt|\/dd|\/span|\/a)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' '));
@@ -47,7 +47,7 @@ function priceItems(html) {
   const okName = (n) => n.length >= 3 && n.length <= 70 && /[a-zà-ÿ]{3}/i.test(n) && !BAD.test(n) && !PRICE.test(n);
   for (let i = 0; i < lines.length && out.length < 12; i++) {
     const l = lines[i]; const m = l.match(PRICE); if (!m) continue;
-    const price = m[1] || m[2]; if (!price || parseFloat(price.replace(',', '.')) > 400 || parseFloat(price.replace(',', '.')) <= 0) continue;
+    const price = m[1] || m[2]; if (/\d[.:]\d{2}\s?[-–]\s?\d/.test(l)) continue; if (!price || parseFloat(price.replace(',', '.')) > 400 || parseFloat(price.replace(',', '.')) <= 0) continue;
     let name = l.slice(0, m.index).replace(/[\s.·…:\-–|]+$/, '').trim();
     if (!okName(name)) { const prev = (lines[i - 1] || '').trim(); if (okName(prev) && prev.length > name.length) name = prev; }
     if (!okName(name)) continue;
