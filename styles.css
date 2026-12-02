@@ -100,7 +100,7 @@ img { max-width: 100%; display: block; }
   .theme span { display: none; }
   .theme button { padding: 0 9px; }
   .nav-in { height: 48px; }
-  .tabbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .tabbar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .tabbar .tab { flex-direction: column; justify-content: center; gap: 3px; height: 60px; padding: 0 2px; font-size: 11px; border-bottom: 0; border-top: 3px solid transparent; margin: 0; }
   .tabbar .tab[aria-current="true"] { border-color: var(--red); color: var(--red); }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
@@ -430,3 +430,31 @@ a.chip.star:hover { filter: brightness(.95); }
 .installcard { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .installcard .h3 { display: flex; align-items: center; gap: 8px; }
 .sync.off { color: var(--warn); }
+
+/* ---------- Wetter-Reiter ---------- */
+.wxgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+@media (max-width: 760px) { .wxgrid { grid-template-columns: minmax(0, 1fr); } }
+.wxbig { border-radius: 18px; padding: 20px; color: #fff; background: linear-gradient(150deg, #1D4E89, #1B2A3A); display: grid; gap: 14px; min-height: 230px; }
+.wxbig.sun { background: linear-gradient(150deg, #E8A317, #D2601F); }
+.wxbig.rain { background: linear-gradient(150deg, #33507A, #1B2A3A); }
+.wxbig.night { background: linear-gradient(150deg, #1B2A3A, #0B1018); }
+.wxbig .top { display: flex; align-items: center; gap: 16px; }
+.wxbig .top .ic { width: 64px; height: 64px; stroke-width: 1.6; }
+.wxbig .temp { font-family: 'Archivo', sans-serif; font-weight: 800; font-size: clamp(48px, 8vw, 72px); line-height: 1; letter-spacing: -0.03em; }
+.wxbig .desc { font-size: 18px; font-weight: 700; }
+.wxbig .when { font-size: 14px; opacity: .85; }
+.wxfacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 480px) { .wxfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wxfacts div { background: rgba(255,255,255,.13); border-radius: 12px; padding: 8px 10px; }
+.wxfacts span { display: block; font-size: 12px; opacity: .85; }
+.wxfacts b { font-size: 17px; }
+.wxrange { width: 100%; accent-color: var(--red); height: 32px; }
+.wxsun { display: flex; gap: 14px; font-size: 14px; color: var(--ink-2); margin: 10px 0; flex-wrap: wrap; }
+.wxstrip { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 12px 2px 4px; }
+.wxstrip button { scroll-snap-align: start; flex: none; width: 62px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px; display: grid; justify-items: center; gap: 3px; font-size: 12.5px; background: var(--paper); }
+.wxstrip button b { font-size: 15px; }
+.wxstrip button .r { color: var(--canal); font-weight: 700; font-size: 11.5px; }
+.wxstrip button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.wxstrip button[aria-pressed="true"] .r { color: inherit; }
+.wxstop { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 4px 0; border-top: 1px dashed var(--line); }
+.wxstop b { font-variant-numeric: tabular-nums; }

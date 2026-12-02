@@ -354,7 +354,7 @@
   function wxHour(date, time) { if (!wx || !wx.hourly) return null; const h = String(time || '').slice(0, 2); const i = wx.hourly.time.indexOf(date + 'T' + h + ':00'); if (i < 0) return null; return { code: wx.hourly.weather_code[i], t: Math.round(wx.hourly.temperature_2m[i]), rain: wx.hourly.precipitation_probability[i] }; }
   function wxRainStart(date) { if (!wx || !wx.hourly) return ''; for (let h = 9; h <= 23; h++) { const i = wx.hourly.time.indexOf(date + 'T' + String(h).padStart(2, '0') + ':00'); if (i >= 0 && wx.hourly.precipitation_probability[i] >= 60) return 'Regen ab ca. ' + h + ' Uhr'; } return 'Tagsüber eher trocken'; }
   function loadWeather() {
-    fetch('/api/weather?start=2026-12-04&end=2026-12-07').then((r) => r.json()).then((j) => { if (j && j.daily) { wx = j; store.set('ams_wx', j); renderDay(); } }).catch(() => {});
+    fetch('/api/weather?start=2026-12-04&end=2026-12-07').then((r) => r.json()).then((j) => { if (j && j.daily) { wx = j; store.set('ams_wx', j); renderDay(); renderWx(); } }).catch(() => {});
   }
 
   // ---------- Franken ----------
@@ -1202,8 +1202,68 @@
   }
   window.oevSearch = oevSearch;
 
+
+  // ---------- Wetter-Reiter ----------
+  const wxUi = { day: null, hour: null };
+  let wxChart = null;
+  function wxIdx(date, h) { return wx && wx.hourly ? wx.hourly.time.indexOf(date + 'T' + String(h).padStart(2, '0') + ':00') : -1; }
+  function renderWx() {
+    if (!$('wx-days')) return;
+    const now = amsNowMin(); const nd = new Date(now * 60000);
+    const todayKey = (Object.entries(DAYS).find(([, d]) => d.date === nd.toISOString().slice(0, 10)) || [])[0];
+    if (!wxUi.day) wxUi.day = todayKey || 'fri';
+    if (wxUi.hour === null) wxUi.hour = todayKey ? nd.getUTCHours() : 12;
+    $('wx-days').innerHTML = Object.entries(DAYS).map(([k, d]) => { const w = wxDay(d.date); return `<button class="fbtn" aria-pressed="${k === wxUi.day}" onclick="wxSetDay('${k}')">${d.short} ${d.dn}.${w ? ' · ' + w.max + '°/' + w.min + '°' : ''}</button>`; }).join('');
+    $('wx-hour').value = wxUi.hour; $('wx-hlabel').textContent = String(wxUi.hour).padStart(2, '0') + ':00';
+    const date = DAYS[wxUi.day].date; const i = wxIdx(date, wxUi.hour);
+    if (!wx || i < 0) { $('wx-big').innerHTML = '<div><div class="desc">Vorhersage wird geladen …</div><div class="when">Braucht beim ersten Mal Internet.</div></div>'; return; }
+    const H = wx.hourly; const code = H.weather_code[i]; const [icn, txt] = WX(code);
+    const di = wx.daily.time.indexOf(date);
+    const rise = di >= 0 && wx.daily.sunrise ? wx.daily.sunrise[di].slice(11, 16) : ''; const set = di >= 0 && wx.daily.sunset ? wx.daily.sunset[di].slice(11, 16) : '';
+    const hh = String(wxUi.hour).padStart(2, '0') + ':00';
+    const dark = rise && set && (hh < rise || hh > set);
+    const val = (k, f) => (H[k] && H[k][i] != null ? f(H[k][i]) : '–');
+    $('wx-big').className = 'wxbig ' + (dark ? 'night' : code <= 2 ? 'sun' : code >= 51 ? 'rain' : '');
+    $('wx-big').innerHTML = `<div class="top">${ic(dark && code <= 2 ? 'moon' : icn, 'ic')}<div><div class="temp">${Math.round(H.temperature_2m[i])}°</div><div class="desc">${esc(txt)}</div><div class="when">${esc(DAYS[wxUi.day].label)}, ${DAYS[wxUi.day].dn}. Dezember · ${hh} Uhr</div></div></div>
+      <div class="wxfacts">
+        <div><span>Gefühlt</span><b>${val('apparent_temperature', (x) => Math.round(x) + '°')}</b></div>
+        <div><span>Regenrisiko</span><b>${val('precipitation_probability', (x) => x + ' %')}</b></div>
+        <div><span>Regenmenge</span><b>${val('precipitation', (x) => String(Math.round(x * 10) / 10).replace('.', ',') + ' mm')}</b></div>
+        <div><span>Wind</span><b>${val('wind_speed_10m', (x) => Math.round(x) + ' km/h')}</b></div>
+        <div><span>Böen</span><b>${val('wind_gusts_10m', (x) => Math.round(x) + ' km/h')}</b></div>
+        <div><span>Luftfeuchte</span><b>${val('relative_humidity_2m', (x) => x + ' %')}</b></div>
+      </div>`;
+    $('wx-sun').innerHTML = rise ? `<span>${ic('sun')} Aufgang ${esc(rise)}</span><span>${ic('moon')} Untergang ${esc(set)}</span>${(H.precipitation_probability[i] || 0) >= 50 ? `<span style="color:var(--canal);font-weight:700">${ic('umbrella')} Schirm mitnehmen</span>` : ''}` : '';
+    const st = dayStops(wxUi.day);
+    $('wx-stops').innerHTML = st.length ? '<div class="small muted" style="font-weight:700;margin-bottom:2px">Euer Plan an diesem Tag</div>' + st.map((x) => { const w = wxHour(date, x.time); const near = Math.abs(parseInt(x.time, 10) - wxUi.hour) <= 1; return `<div class="wxstop" style="${near ? 'font-weight:800' : ''}"><b>${esc(x.time)}</b><span style="flex:1">${esc(x.name)}</span>${w ? `<span class="nowrap">${ic(WX(w.code)[0])} ${w.t}°</span>` : ''}</div>`; }).join('') : '';
+    $('wx-strip').innerHTML = Array.from({ length: 24 }, (_, h) => { const k = wxIdx(date, h); if (k < 0) return ''; return `<button aria-pressed="${h === wxUi.hour}" onclick="wxSetHour(${h})"><span>${String(h).padStart(2, '0')}:00</span>${ic(WX(H.weather_code[k])[0])}<b>${Math.round(H.temperature_2m[k])}°</b><span class="r">${H.precipitation_probability[k]} %</span></button>`; }).join('');
+    const sel = $('wx-strip').querySelector('[aria-pressed="true"]'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+    $('wx-stand').textContent = wx.fetched ? 'Stand ' + new Date(wx.fetched).toLocaleString('de-CH', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : '';
+    wxDrawChart(date);
+  }
+  function wxDrawChart(date) {
+    if (!window.Chart || ui.tab !== 'wetter') return;
+    const H = wx.hourly; const idx = Array.from({ length: 24 }, (_, h) => wxIdx(date, h)).filter((k) => k >= 0);
+    const labels = idx.map((k) => H.time[k].slice(11, 16));
+    const temps = idx.map((k) => H.temperature_2m[k]); const rain = idx.map((k) => H.precipitation_probability[k]);
+    const hl = idx.map((k, n) => (n === wxUi.hour ? '#D2001F' : 'rgba(29,78,137,.35)'));
+    if (wxChart) { wxChart.data.labels = labels; wxChart.data.datasets[0].data = temps; wxChart.data.datasets[1].data = rain; wxChart.data.datasets[1].backgroundColor = hl; wxChart.update(); return; }
+    chartDefaults();
+    wxChart = new Chart($('wxChart'), {
+      data: { labels, datasets: [
+        { type: 'line', label: 'Temperatur °C', data: temps, borderColor: '#D2001F', backgroundColor: '#D2001F', tension: 0.35, yAxisID: 'y', pointRadius: 0, borderWidth: 3 },
+        { type: 'bar', label: 'Regenrisiko %', data: rain, backgroundColor: hl, yAxisID: 'y1', borderRadius: 4 }
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, onClick: (e, els) => { if (els[0]) wxSetHour(els[0].index); },
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } } },
+        scales: { y: { position: 'left', grace: 1, ticks: { precision: 0, callback: (v) => v + '°' } }, y1: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { stepSize: 25, callback: (v) => v + ' %' } }, x: { ticks: { maxTicksLimit: 8, maxRotation: 0 } } } }
+    });
+  }
+  window.wxSetDay = (k) => { wxUi.day = k; renderWx(); };
+  window.wxSetHour = (h) => { wxUi.hour = h; renderWx(); };
+
   // ---------- Tabs ----------
-  const TABS = ['plan', 'food', 'night', 'oev', 'budget', 'info'];
+  const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'info'];
   function switchTab(tab) {
     if (!TABS.includes(tab)) tab = 'plan';
     const changed = ui.tab !== tab; ui.tab = tab;
@@ -1214,6 +1274,7 @@
     setTimeout(refreshMaps, 30);
     if (tab === 'food' || tab === 'night') initExplorer(tab);
     if (tab === 'oev') setTimeout(initOev, 40);
+    if (tab === 'wetter') setTimeout(renderWx, 40);
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }
   }
   window.switchTab = switchTab;
@@ -1273,6 +1334,7 @@
   function rebuildCharts() {
     if (budgetChart) { budgetChart.destroy(); budgetChart = null; }
     if (finesChart) { finesChart.destroy(); finesChart = null; }
+    if (typeof wxChart !== 'undefined' && wxChart) { wxChart.destroy(); wxChart = null; if (ui.tab === 'wetter') renderWx(); }
     if (ui.tab === 'budget') { renderBudgetChart(); renderFinesChart(); }
   }
   ['calc-swing', 'calc-student', 'calc-coffeeshop', 'calc-clubs'].forEach((id) => $(id).addEventListener('change', renderBudgetChart));
@@ -1285,6 +1347,7 @@
   $('me-name').textContent = me.name || 'Name setzen';
   $('cur-btn').setAttribute('aria-pressed', String(showChf));
   loadWeather(); loadFx(); setInterval(loadWeather, 3 * 3600000);
+  $('wx-hour').addEventListener('input', (e) => wxSetHour(+e.target.value));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   window.addEventListener('online', () => { load(); flushQueue(); });
   window.addEventListener('offline', () => { setSync(false, 'Offline'); $('sync').className = 'sync off'; });

@@ -54,6 +54,7 @@
       <button class="tab" data-tab="food" onclick="switchTab('food')"><svg class="ic"><use href="#i-utensils"/></svg>Essen</button>
       <button class="tab" data-tab="night" onclick="switchTab('night')"><svg class="ic"><use href="#i-music"/></svg>Nachtleben</button>
       <button class="tab" data-tab="oev" onclick="switchTab('oev')"><svg class="ic"><use href="#i-train-front"/></svg>ÖV</button>
+      <button class="tab" data-tab="wetter" onclick="switchTab('wetter')"><svg class="ic"><use href="#i-cloud-sun"/></svg>Wetter</button>
       <button class="tab" data-tab="budget" onclick="switchTab('budget')"><svg class="ic"><use href="#i-wallet"/></svg>Budget</button>
       <button class="tab" data-tab="info" onclick="switchTab('info')"><svg class="ic"><use href="#i-info"/></svg>Infos</button>
       <div class="nav-right">
@@ -71,6 +72,7 @@
     <button class="tab" data-tab="food" onclick="switchTab('food')"><svg class="ic ic-l"><use href="#i-utensils"/></svg>Essen</button>
     <button class="tab" data-tab="night" onclick="switchTab('night')"><svg class="ic ic-l"><use href="#i-music"/></svg>Nacht</button>
     <button class="tab" data-tab="oev" onclick="switchTab('oev')"><svg class="ic ic-l"><use href="#i-train-front"/></svg>ÖV</button>
+    <button class="tab" data-tab="wetter" onclick="switchTab('wetter')"><svg class="ic ic-l"><use href="#i-cloud-sun"/></svg>Wetter</button>
     <button class="tab" data-tab="budget" onclick="switchTab('budget')"><svg class="ic ic-l"><use href="#i-wallet"/></svg>Budget</button>
     <button class="tab" data-tab="info" onclick="switchTab('info')"><svg class="ic ic-l"><use href="#i-info"/></svg>Infos</button>
   </nav>
@@ -219,6 +221,25 @@
         <div class="mapbox" id="map-oev" style="height:460px"></div>
       </div>
       <div id="oev-results" class="oevres"></div>
+    </section>
+
+    <!-- WETTER -->
+    <section id="tab-wetter" class="tabsec" hidden>
+      <h2 class="h2">Wetter in Amsterdam</h2>
+      <p class="lead">Tag und Uhrzeit wählen. Vorhersage von Open-Meteo, aktualisiert sich alle paar Stunden. <span id="wx-stand"></span></p>
+      <div class="filters" id="wx-days" style="margin-bottom:14px"></div>
+      <div class="wxgrid">
+        <div class="wxbig" id="wx-big"></div>
+        <div class="panel">
+          <div class="row between" style="margin-bottom:6px"><b>Uhrzeit</b><b class="disp" id="wx-hlabel" style="font-size:22px">12:00</b></div>
+          <input type="range" id="wx-hour" min="0" max="23" step="1" value="12" aria-label="Uhrzeit" class="wxrange" />
+          <div class="row between small muted"><span>00:00</span><span>12:00</span><span>23:00</span></div>
+          <div id="wx-sun" class="wxsun"></div>
+          <div id="wx-stops"></div>
+        </div>
+      </div>
+      <div class="wxstrip" id="wx-strip"></div>
+      <div class="panel" style="margin-top:14px"><h3 class="h3">Tagesverlauf</h3><div class="chart" style="height:240px"><canvas id="wxChart"></canvas></div></div>
     </section>
 
     <!-- BUDGET -->

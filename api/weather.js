@@ -7,7 +7,7 @@ module.exports = async function handler(req, res) {
   const end = ok(p.get('end')) ? p.get('end') : '2026-12-07';
   const url = 'https://api.open-meteo.com/v1/forecast?latitude=52.372&longitude=4.893&timezone=Europe%2FAmsterdam'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset'
-    + '&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m'
+    + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m'
     + '&start_date=' + start + '&end_date=' + end;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   try {
