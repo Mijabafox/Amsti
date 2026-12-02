@@ -37,7 +37,7 @@ function collectTp(obj, out) {
   for (const v of Object.values(obj)) collectTp(v, out);
 }
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx3']]);
+  const c = await redis([['GET', 'ams:ovidx4']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const idx = {};
   const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
@@ -48,14 +48,15 @@ async function index() {
     add(v.TimingPointName, 'sa', code);
   }
   try {
-    const lines = Object.keys((await getJson('/line', 15000)) || {}).filter((k) => /^GVB_/.test(k));
+    const L = (await getJson('/line', 15000)) || {};
+    const lines = Object.keys(L).filter((k) => { const v = L[k] || {}; return /^GVB$/i.test(v.DataOwnerCode || v.OperatorCode || '') || /^GVB_/.test(k); });
     for (let i = 0; i < lines.length; i += 30) {
       const part = await getJson('/line/' + lines.slice(i, i + 30).map(encodeURIComponent).join(','), 15000).catch(() => null);
       const tps = []; collectTp(part, tps);
       tps.forEach((t) => { const lat = parseFloat(t.Latitude); const lng = parseFloat(t.Longitude); if (Number.isFinite(lat) && !inBox(lat, lng)) return; add(t.TimingPointName, 'tp', String(t.TimingPointCode)); });
     }
   } catch (e) { /* ohne Linien-Halte weiter */ }
-  await redis([['SET', 'ams:ovidx3', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
+  await redis([['SET', 'ams:ovidx4', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
   return idx;
 }
 
@@ -64,10 +65,10 @@ module.exports = async function handler(req, res) {
   try {
     if (p.get('diag')) { // vorübergehend
       const t0 = Date.now(); let L; try { L = await getJson('/line', 20000); } catch (e) { return send(res, { lineErr: e.message, ms: Date.now() - t0 }, 5); }
-      const keys = Object.keys(L || {}); const gvb = keys.filter((k) => /^GVB_/.test(k));
+      const keys = Object.keys(L || {}); const gvb = keys.filter((k) => { const v = L[k] || {}; return /^GVB$/i.test(v.DataOwnerCode || v.OperatorCode || ''); });
       let one = null; try { one = await getJson('/line/' + gvb.slice(0, 2).join(','), 15000); } catch (e) { one = { err: e.message }; }
       const tps = []; collectTp(one, tps);
-      return send(res, { ms: Date.now() - t0, lines: keys.length, gvb: gvb.length, sample: keys.slice(0, 5), gvbSample: gvb.slice(0, 5), oneKeys: Object.keys(one || {}), tps: tps.slice(0, 3) }, 5);
+      return send(res, { ms: Date.now() - t0, lines: keys.length, gvb: gvb.length, sample: keys.slice(0, 2).map((k) => [k, L[k]]), gvbSample: gvb.slice(0, 5), oneKeys: Object.keys(one || {}), tps: tps.slice(0, 3) }, 5);
     }
     const idx = await index();
     if (p.get('list')) {
