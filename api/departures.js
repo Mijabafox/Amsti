@@ -28,16 +28,11 @@ async function getJson(path, ms) {
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // Index aller Halte in/um Amsterdam: Name -> { sa: [Haltestellenbereich-Codes], tp: [Haltepunkt-Codes] }, 7 Tage in Upstash.
-// Quelle 1: /stopareacode (z. B. Centraal). Quelle 2: Haltepunkte aller GVB-Linien (/line), weil OVapi
-// manche GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
+// Quelle 1: /stopareacode (z. B. Centraal). Quelle 2: Haltepunkte aus OpenStreetMap, weil OVapi
+// viele GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
 const inBox = (lat, lng) => lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
-function collectTp(obj, out) {
-  if (!obj || typeof obj !== 'object') return;
-  if (obj.TimingPointCode && obj.TimingPointName) { out.push(obj); return; }
-  for (const v of Object.values(obj)) collectTp(v, out);
-}
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx5']]);
+  const c = await redis([['GET', 'ams:ovidx6']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const idx = {};
   const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
@@ -47,35 +42,25 @@ async function index() {
     if (!inBox(parseFloat(v.Latitude), parseFloat(v.Longitude)) && !/amsterdam/i.test(v.TimingPointTown || '')) continue;
     add(v.TimingPointName, 'sa', code);
   }
+  // Quelle 2: Haltepunkte aus OpenStreetMap (ref:IFOPT NL:Q:<Code> = OVapi-TimingPointCode)
   try {
-    const L = (await getJson('/line', 15000)) || {};
-    const AMS = /(amsterdam|sloterdijk|centraal|isolator|westpoort|spaarndam|muiderpoort|amstel|ijburg|bijlmer|osdorp|geuzenveld|slotermeer|buikslot|leidseplein|noord|zuid|lelylaan|gein|gaasperplas|haarlemmermeer|westergas|houthaven|elandsgracht|dam\b|museumplein|zoo|nieuwmarkt)/i;
-    const lines = Object.keys(L).filter((k) => { const v = L[k] || {}; if (v.TransportType === 'METRO' || v.TransportType === 'BOAT') return true; return (v.TransportType === 'TRAM' || v.TransportType === 'BUS') && AMS.test((v.LineName || '') + ' ' + (v.DestinationName50 || '')); });
-    const batches = []; for (let i = 0; i < lines.length; i += 25) batches.push(lines.slice(i, i + 25));
-    for (let i = 0; i < batches.length; i += 4) {
-      const parts = await Promise.all(batches.slice(i, i + 4).map((b) => getJson('/line/' + b.map(encodeURIComponent).join(','), 15000).catch(() => null)));
-      parts.forEach((part) => { const tps = []; collectTp(part, tps); tps.forEach((t) => { const lat = parseFloat(t.Latitude); const lng = parseFloat(t.Longitude); if (!Number.isFinite(lat) || !inBox(lat, lng)) return; add(t.TimingPointName, 'tp', String(t.TimingPointCode)); }); });
+    const q = '[out:json][timeout:50];nwr["ref:IFOPT"~"^NL:Q:"](52.27,4.72,52.44,5.08);out tags;';
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
+    const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', signal: ctrl.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' } });
+    clearTimeout(t);
+    const j = await r.json();
+    for (const e of j.elements || []) {
+      const tg = e.tags || {}; const name = (tg.name || '').replace(/^Amsterdam,\s*/, '').trim(); if (!name) continue;
+      String(tg['ref:IFOPT']).split(';').forEach((x) => { const m = x.trim().match(/^NL:Q:(\d+)$/); if (m) add(name, 'tp', m[1]); });
     }
-  } catch (e) { /* ohne Linien-Halte weiter */ }
-  await redis([['SET', 'ams:ovidx5', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
+  } catch (e) { /* ohne OSM-Halte weiter */ }
+  await redis([['SET', 'ams:ovidx6', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
   return idx;
 }
 
 module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   try {
-    if (p.get('osm')) { // vorübergehend: OSM-Tags der Halte ums Hotel
-      const q = '[out:json][timeout:20];(node(around:700,52.3869,4.8530)["highway"="bus_stop"];node(around:700,52.3869,4.8530)["public_transport"];node(around:900,52.3884,4.8459)["railway"];);out tags;';
-      const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      const j = await r.json(); return send(res, (j.elements || []).map((e) => e.tags), 5);
-    }
-    if (p.get('diag')) { // vorübergehend
-      const t0 = Date.now(); let L; try { L = await getJson('/line', 20000); } catch (e) { return send(res, { lineErr: e.message, ms: Date.now() - t0 }, 5); }
-      const keys = Object.keys(L || {}); const gvb = keys.filter((k) => (L[k] || {}).TransportType === 'METRO');
-      let one = null; try { one = await getJson('/tpc/' + (p.get('tpc') || '30002177'), 15000); } catch (e) { one = { err: e.message }; }
-      const tps = []; collectTp(one, tps);
-      return send(res, { ms: Date.now() - t0, lines: keys.length, gvb: gvb.length, sample: keys.slice(0, 2).map((k) => [k, L[k]]), gvbSample: gvb.slice(0, 5), oneKeys: Object.keys(one || {}), raw: JSON.stringify(one).slice(0, 1800), tps: tps.slice(0, 3) }, 5);
-    }
     const idx = await index();
     if (p.get('list')) {
       const s = norm(p.get('s'));
@@ -91,7 +76,7 @@ module.exports = async function handler(req, res) {
     const ent = idx[name];
     const calls = [];
     if (ent.sa.length) calls.push(getJson('/stopareacode/' + ent.sa.slice(0, 8).map(encodeURIComponent).join(','), 9000).catch(() => null));
-    if (ent.tp.length) calls.push(getJson('/tpc/' + ent.tp.slice(0, 12).map(encodeURIComponent).join(','), 9000).catch(() => null));
+    if (ent.tp.length) calls.push(getJson('/tpc/' + ent.tp.slice(0, 16).map(encodeURIComponent).join(','), 9000).catch(() => null));
     const results = await Promise.all(calls);
     const out = [];
     const walk = (o) => {
