@@ -29,16 +29,19 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 
 // Index aller Haltestellenbereiche in Amsterdam: Name -> [Codes], 7 Tage in Upstash
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx']]);
+  const c = await redis([['GET', 'ams:ovidx2']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const all = await getJson('/stopareacode', 25000);
   const idx = {};
   for (const [code, v] of Object.entries(all || {})) {
-    if (!v || !/amsterdam/i.test(v.TimingPointTown || '')) continue;
+    if (!v) continue;
+    const lat = parseFloat(v.Latitude); const lng = parseFloat(v.Longitude);
+    const inBox = lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
+    if (!inBox && !/amsterdam/i.test(v.TimingPointTown || '')) continue;
     const name = v.TimingPointName || ''; if (!name) continue;
     (idx[name] = idx[name] || []).push(code);
   }
-  await redis([['SET', 'ams:ovidx', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
+  await redis([['SET', 'ams:ovidx2', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
   return idx;
 }
 
@@ -53,7 +56,9 @@ module.exports = async function handler(req, res) {
     }
     const q = String(p.get('q') || '').slice(0, 80);
     const nq = norm(q);
-    const name = Object.keys(idx).find((n) => norm(n) === nq) || Object.keys(idx).find((n) => norm(n).startsWith(nq));
+    const bare = (n) => norm(n).replace(/^amsterdam /, '');
+    const keys = Object.keys(idx);
+    const name = keys.find((n) => norm(n) === nq) || keys.find((n) => bare(n) === nq) || keys.find((n) => bare(n).startsWith(nq)) || keys.find((n) => norm(n).includes(nq));
     if (!name) return send(res, { error: 'Haltestelle nicht gefunden', q }, 300);
     const codes = idx[name].slice(0, 8);
     const data = await getJson('/stopareacode/' + codes.map(encodeURIComponent).join(','), 9000);
