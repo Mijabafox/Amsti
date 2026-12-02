@@ -32,7 +32,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 // viele GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
 const inBox = (lat, lng) => lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx9']]);
+  const c = await redis([['GET', 'ams:ovidx10']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const idx = {};
   const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
@@ -74,7 +74,7 @@ async function index() {
     }
   } catch (e) { osmErr = String(e.message || e).slice(0, 220); }
   // ohne OSM-Daten nur kurz cachen, damit der nächste Aufruf es nochmal versucht
-  await redis([['SET', 'ams:ovidx9', JSON.stringify(idx), 'EX', String(osm && !failed ? 7 * 86400 : 120)]]);
+  await redis([['SET', 'ams:ovidx10', JSON.stringify(idx), 'EX', String(osm && !failed ? 7 * 86400 : 120)]]);
   idx._osm = { n: osm, failed, err: osmErr };
   return idx;
 }
