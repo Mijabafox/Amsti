@@ -67,9 +67,9 @@ module.exports = async function handler(req, res) {
     if (p.get('diag')) { // vorübergehend
       const t0 = Date.now(); let L; try { L = await getJson('/line', 20000); } catch (e) { return send(res, { lineErr: e.message, ms: Date.now() - t0 }, 5); }
       const keys = Object.keys(L || {}); const gvb = keys.filter((k) => (L[k] || {}).TransportType === 'METRO');
-      let one = null; try { one = await getJson('/line/' + gvb.slice(0, 2).join(','), 15000); } catch (e) { one = { err: e.message }; }
+      let one = null; try { one = await getJson('/line/NL_50_1', 15000); } catch (e) { one = { err: e.message }; }
       const tps = []; collectTp(one, tps);
-      return send(res, { ms: Date.now() - t0, lines: keys.length, gvb: gvb.length, sample: keys.slice(0, 2).map((k) => [k, L[k]]), gvbSample: gvb.slice(0, 5), oneKeys: Object.keys(one || {}), tps: tps.slice(0, 3) }, 5);
+      return send(res, { ms: Date.now() - t0, lines: keys.length, gvb: gvb.length, sample: keys.slice(0, 2).map((k) => [k, L[k]]), gvbSample: gvb.slice(0, 5), oneKeys: Object.keys(one || {}), raw: JSON.stringify(one).slice(0, 1800), tps: tps.slice(0, 3) }, 5);
     }
     const idx = await index();
     if (p.get('list')) {
