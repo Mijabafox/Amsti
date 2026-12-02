@@ -1273,13 +1273,14 @@
 
 
   // ---------- Abfahrten live (OVapi) ----------
-  const DEP_PRESETS = ['Transformatorweg', 'Isolatorweg', 'Centraal Station', 'Leidseplein', 'Buiksloterweg'];
+  const DEP_PRESETS = ['Contactweg', 'Bos en Lommerweg', 'Station Sloterdijk', 'Centraal Station', 'Leidseplein'];
+  const DEP_LABEL = { 'Contactweg': 'Contactweg (Bus 22, Hotel)', 'Bos en Lommerweg': 'Bos en Lommerweg (Tram 19, Bus 21)', 'Station Sloterdijk': 'Sloterdijk (Zug, Metro, Bus)' };
   const DEP_STYLE = { BUS: ['#6B6B6B', 'bus'], TRAM: ['#0063D3', 'tram-front'], METRO: ['#E30613', 'train-front-tunnel'], BOAT: ['#0090C8', 'ship'], TRAIN: ['#003082', 'train-front'] };
-  const dep = { name: store.get('ams_dep', 'Transformatorweg'), timer: null };
+  const dep = { name: (/^(Transformatorweg|Isolatorweg)$/.test(store.get('ams_dep', '')) ? '' : store.get('ams_dep', '')) || 'Contactweg', timer: null };
   const localMin = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null; };
   function renderDepStops() {
     const names = DEP_PRESETS.includes(dep.name) ? DEP_PRESETS : DEP_PRESETS.concat(dep.name);
-    $('dep-stops').innerHTML = names.map((n) => `<button class="fbtn" aria-pressed="${n === dep.name}" onclick="setDep('${esc(n).replace(/'/g, '&#39;')}')">${esc(n === 'Transformatorweg' ? 'Transformatorweg (Hotel)' : n === 'Isolatorweg' ? 'Isolatorweg (Metro, Hotel)' : n)}</button>`).join('');
+    $('dep-stops').innerHTML = names.map((n) => `<button class="fbtn" aria-pressed="${n === dep.name}" onclick="setDep('${esc(n).replace(/'/g, '&#39;')}')">${esc(DEP_LABEL[n] || n)}</button>`).join('');
   }
   async function loadDeps() {
     if (!$('dep-board')) return;
