@@ -1,0 +1,15 @@
+{
+  "name": "Amsterdam Crew-Guide",
+  "short_name": "Amsterdam",
+  "description": "Euer Reiseplan für Amsterdam, 4.–7. Dezember 2026",
+  "lang": "de",
+  "start_url": "/#plan",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1B2A3A",
+  "theme_color": "#1B2A3A",
+  "icons": [
+    { "src": "/images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

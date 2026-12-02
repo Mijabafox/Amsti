@@ -419,3 +419,14 @@ a.chip.star:hover { filter: brightness(.95); }
 .stdot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 #map-oev .marker-cluster-small, #map-oev .marker-cluster-medium, #map-oev .marker-cluster-large { background-color: rgba(29,78,137,.25) !important; }
 #map-oev .marker-cluster-small div, #map-oev .marker-cluster-medium div, #map-oev .marker-cluster-large div { background-color: rgba(29,78,137,.9) !important; }
+
+/* Wetter, Franken */
+.dw { display: inline-flex; align-items: center; gap: 3px; font-weight: 800; margin-left: 4px; }
+.dw .ic { width: 14px; height: 14px; }
+.wxline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+.wxline .ic { width: 16px; height: 16px; }
+.curbtn { height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 800; color: var(--ink-3); }
+.curbtn[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.installcard { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.installcard .h3 { display: flex; align-items: center; gap: 8px; }
+.sync.off { color: var(--warn); }

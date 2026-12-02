@@ -129,7 +129,7 @@
   const cuisineOpts = () => list('cuisine').sort(byOrder).map((x) => [x.key || x.id, x.name]);
   const keyItem = (type, key) => list(type).find((x) => (x.key || x.id) === key);
   const dayStops = (d) => list('stop').filter((s) => s.day === d).sort((a, b) => String(a.time).localeCompare(String(b.time)) || String(a.id).localeCompare(String(b.id)));
-  const money = (n) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const money = (n) => (typeof showChf !== 'undefined' && showChf && fx ? chfNum(n) + ' CHF' : (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €');
 
   // Zeit in Amsterdam als «Minuten seit 1970» (lokale Uhrzeit wie UTC behandelt)
   function amsNowMin() {
@@ -200,8 +200,9 @@
       if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
       banner(j.storage === 'memory' ? 'Testmodus: Daten liegen nur im Arbeitsspeicher und gehen beim Neustart verloren.' : '');
       const json = JSON.stringify(j.items);
-      if (json !== lastJson) { lastJson = json; items = Object.fromEntries(j.items.map((i) => [i.id, i])); renderAll(); }
-      setSync(true, 'Live');
+      if (json !== lastJson) { lastJson = json; items = Object.fromEntries(j.items.map((i) => [i.id, i])); applyQueue(); renderAll(); }
+      if (r.headers.get('x-offline')) { const d = r.headers.get('date'); setSync(false, 'Offline' + (d ? ' · Stand ' + new Date(d).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '')); $('sync').className = 'sync off'; }
+      else { setSync(true, 'Live'); flushQueue(); }
     } catch (e) {
       setSync(false, 'Offline');
       if (!lastJson) banner('Daten konnten nicht geladen werden: ' + e.message);
@@ -220,14 +221,39 @@
       }
       if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
       return j;
-    } catch (e) { toast('Nicht gespeichert: ' + e.message); return false; }
+    } catch (e) {
+      if (e instanceof TypeError || !navigator.onLine) {
+        const q = store.get('ams_queue', []); q.push(body); store.set('ams_queue', q);
+        toast('Offline gespeichert – wird gesendet, sobald wieder Netz da ist');
+        return { ok: true, queued: true, item: body.item };
+      }
+      toast('Nicht gespeichert: ' + e.message); return false;
+    }
+  }
+  // Offline-Änderungen: lokal anwenden und später nachsenden
+  function applyQueue() {
+    store.get('ams_queue', []).forEach((op) => { if (op.op === 'put' && op.item) items[op.item.id] = op.item; if (op.op === 'del') (op.ids || []).forEach((id) => delete items[id]); });
+  }
+  let flushing = false;
+  async function flushQueue() {
+    if (flushing || !pin) return; const q = store.get('ams_queue', []); if (!q.length) return;
+    flushing = true; let sent = 0;
+    while (q.length) {
+      try {
+        const r = await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify(q[0]) });
+        if (!r.ok && r.status !== 400) break;
+        q.shift(); sent++; store.set('ams_queue', q);
+      } catch (e) { break; }
+    }
+    flushing = false;
+    if (sent) { toast(sent + ' Offline-Änderung(en) nachgesendet'); lastJson = ''; load(); }
   }
   async function putItem(item) {
     const prev = items[item.id];
     items[item.id] = item; renderAll();
     const res = await send({ op: 'put', item });
     if (!res) { if (prev) items[item.id] = prev; else delete items[item.id]; renderAll(); return false; }
-    items[item.id] = res.item; lastJson = ''; load();
+    items[item.id] = res.item; if (!res.queued) { lastJson = ''; load(); }
     return true;
   }
   async function delItems(ids) {
@@ -235,7 +261,7 @@
     ids.forEach((id) => delete items[id]); renderAll();
     const res = await send({ op: 'del', ids });
     if (!res) { prev.forEach((i) => { items[i.id] = i; }); renderAll(); return false; }
-    lastJson = ''; load();
+    if (!res.queued) { lastJson = ''; load(); }
     return true;
   }
   async function geocode(q) {
@@ -321,6 +347,46 @@
   }
   Object.assign(window, { editItem, deleteItem, toggleCheck, vote, addComment, toggleComments, editLimit, togglePaid });
 
+  // ---------- Wetter ----------
+  const WX = (c) => (c === 0 ? ['sun', 'Klar'] : c <= 2 ? ['cloud-sun', 'Teils bewölkt'] : c === 3 ? ['cloud', 'Bewölkt'] : c <= 48 ? ['cloud-fog', 'Nebel'] : c <= 57 ? ['cloud-drizzle', 'Niesel'] : c <= 67 || (c >= 80 && c <= 82) ? ['cloud-rain', 'Regen'] : c <= 77 || c === 85 || c === 86 ? ['cloud-snow', 'Schnee'] : ['cloud-lightning', 'Gewitter']);
+  let wx = store.get('ams_wx', null);
+  function wxDay(date) { if (!wx || !wx.daily) return null; const i = wx.daily.time.indexOf(date); if (i < 0) return null; const d = wx.daily; return { code: d.weather_code[i], max: Math.round(d.temperature_2m_max[i]), min: Math.round(d.temperature_2m_min[i]), rain: d.precipitation_probability_max[i], mm: d.precipitation_sum[i], wind: Math.round(d.wind_speed_10m_max[i]) }; }
+  function wxHour(date, time) { if (!wx || !wx.hourly) return null; const h = String(time || '').slice(0, 2); const i = wx.hourly.time.indexOf(date + 'T' + h + ':00'); if (i < 0) return null; return { code: wx.hourly.weather_code[i], t: Math.round(wx.hourly.temperature_2m[i]), rain: wx.hourly.precipitation_probability[i] }; }
+  function wxRainStart(date) { if (!wx || !wx.hourly) return ''; for (let h = 9; h <= 23; h++) { const i = wx.hourly.time.indexOf(date + 'T' + String(h).padStart(2, '0') + ':00'); if (i >= 0 && wx.hourly.precipitation_probability[i] >= 60) return 'Regen ab ca. ' + h + ' Uhr'; } return 'Tagsüber eher trocken'; }
+  function loadWeather() {
+    fetch('/api/weather?start=2026-12-04&end=2026-12-07').then((r) => r.json()).then((j) => { if (j && j.daily) { wx = j; store.set('ams_wx', j); renderDay(); } }).catch(() => {});
+  }
+
+  // ---------- Franken ----------
+  let fx = store.get('ams_fx', null); let showChf = store.get('ams_chf', false);
+  const chfNum = (n) => (Math.round(n * (fx ? fx.rate : 0) * 20) / 20).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function px(str) {
+    if (!showChf || !fx || !str) return str;
+    const conv = (x) => chfNum(parseFloat(String(x).replace(',', '.')));
+    return String(str).replace(/(\d{1,4}(?:[.,]\d{1,2})?)(\s?[–-]\s?(\d{1,4}(?:[.,]\d{1,2})?))?\s?€/g, (m, a, r, b) => conv(a) + (b ? '–' + conv(b) : '') + ' CHF')
+      .replace(/€\s?(\d{1,4}(?:[.,]\d{1,2})?)/g, (m, a) => conv(a) + ' CHF').replace(/\bEUR\s?(\d{1,4})(\s?[–-]\s?(\d{1,4}))?/g, (m, a, r, b) => conv(a) + (b ? '–' + conv(b) : '') + ' CHF');
+  }
+  window.toggleCur = () => {
+    if (!fx) { toast('Wechselkurs noch nicht geladen'); loadFx(); return; }
+    showChf = !showChf; store.set('ams_chf', showChf); $('cur-btn').setAttribute('aria-pressed', String(showChf));
+    toast(showChf ? 'Preise in CHF (1 € = ' + fx.rate.toFixed(4).replace('.', ',') + ' CHF, EZB ' + fx.date + ')' : 'Preise in Euro');
+    renderAll(); renderBudgetChart();
+  };
+  function loadFx() { fetch('/api/fx').then((r) => r.json()).then((j) => { if (j && j.rate) { fx = j; store.set('ams_fx', j); if (showChf) renderAll(); } }).catch(() => {}); }
+
+  // ---------- Öffnungszeiten (Google) ----------
+  const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  function openState(hours, atMin) {
+    if (!hours || !hours.length) return null;
+    const d = new Date(atMin * 60000); const w = d.getUTCDay() * 1440 + d.getUTCHours() * 60 + d.getUTCMinutes();
+    const per = hours.map((h) => { const o = (h[0] || 0) * 1440 + (h[1] || 0) * 60 + (h[2] || 0); let c = h[3] == null ? o + 10080 : h[3] * 1440 + (h[4] || 0) * 60 + (h[5] || 0); if (c <= o) c += 10080; return [o, c]; });
+    for (const [o, c] of per) for (const x of [w, w + 10080]) if (x >= o && x < c) { if (c - o >= 10080) return { open: true, text: 'Rund um die Uhr offen' }; const cm = c % 1440; return { open: true, soon: c - x <= 60, text: (c - x <= 60 ? 'Schliesst bald, ' : 'Offen bis ') + String(Math.floor(cm / 60)).padStart(2, '0') + ':' + String(cm % 60).padStart(2, '0') }; }
+    let best = null; for (const [o] of per) { const diff = ((o - w) % 10080 + 10080) % 10080; if (best === null || diff < best[0]) best = [diff, o]; }
+    if (!best) return { open: false, text: 'Geschlossen' };
+    const od = Math.floor((best[1] % 10080) / 1440); const om = best[1] % 1440; const hhmm = String(Math.floor(om / 60)).padStart(2, '0') + ':' + String(om % 60).padStart(2, '0');
+    return { open: false, text: 'Geschlossen · öffnet ' + (best[0] < 1440 - (w % 1440) ? '' : WD[od] + ' ') + hhmm };
+  }
+
   // ---------- Website-Vorschau ----------
   const pvCache = new Map(); const pvQueue = []; let pvActive = 0;
   function pvGet(url) {
@@ -351,9 +417,13 @@
   }
   const fmtCount = (n) => Number(n || 0).toLocaleString('de-DE');
   function gpApplyRating(el, d) {
-    if (!d || !d.rating) return;
-    const maps = safeLink(d.maps);
-    el.innerHTML = `<a class="chip star" ${maps ? `href="${esc(maps)}" target="_blank" rel="noopener"` : ''} title="Google-Bewertung">${ic('star')}${esc(String(d.rating).replace('.', ','))} (${fmtCount(d.count)}) Google</a>`;
+    if (!d) return;
+    const maps = safeLink(d.maps); let html = '';
+    if (d.rating) html += `<a class="chip star" ${maps ? `href="${esc(maps)}" target="_blank" rel="noopener"` : ''} title="Google-Bewertung">${ic('star')}${esc(String(d.rating).replace('.', ','))} (${fmtCount(d.count)}) Google</a>`;
+    const at = el.dataset.at ? +el.dataset.at : amsNowMin();
+    const os = openState(d.hours, at);
+    if (os) html += `<span class="chip ${os.open ? (os.soon ? 'warn' : 'ok') : 'red'}" title="${esc((d.hoursText || []).join(' · '))}">${ic('clock')}${el.dataset.at ? esc('Um ' + hm(at) + ': ') : ''}${esc(os.text)}</span>`;
+    if (html) el.innerHTML = html;
   }
   function imgInto(el, src, credit, creditHref) {
     const kind = el.dataset.pv; const cls = kind === 'card' ? 'cimg' : kind === 'thumb' ? 'thumb' : 'exthumbimg';
@@ -369,7 +439,7 @@
       const isMenu = (d.menuItems || []).length; const rows = isMenu ? d.menuItems : (d.ticketItems || []);
       if (!rows.length) { el.remove(); return; }
       const src = isMenu ? d.menu : d.tickets; const n = kind === 'menu-s' ? 3 : 5;
-      const row = (r) => `<div class="mrow"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`;
+      const row = (r) => `<div class="mrow"><span>${esc(r[0])}</span><b>${esc(px(r[1]))}</b></div>`;
       el.innerHTML = `<div class="mhead">${ic(isMenu ? 'utensils' : 'ticket')}${isMenu ? 'Aus der Speisekarte' : 'Preise laut Website'}<a href="${esc(safeHttp(src))}" target="_blank" rel="noopener nofollow">ganz ansehen ↗</a></div>${rows.slice(0, n).map(row).join('')}${rows.length > n && kind === 'menu' ? `<details><summary>${rows.length - n} weitere</summary>${rows.slice(n).map(row).join('')}</details>` : ''}`;
       el.classList.add('has');
       return;
@@ -495,13 +565,13 @@
 
   // ---------- Render: Tagesplan ----------
   function renderDay() {
-    $('day-btns').innerHTML = Object.entries(DAYS).map(([k, d]) => `<button class="day" aria-pressed="${k === ui.day}" onclick="setDay('${k}')"><div class="dn">${d.short} ${d.dn}.</div><div class="dl">${d.label}</div><span class="ds">${esc(d.sub)}</span></button>`).join('');
+    $('day-btns').innerHTML = Object.entries(DAYS).map(([k, d]) => `<button class="day" aria-pressed="${k === ui.day}" onclick="setDay('${k}')"><div class="dn">${d.short} ${d.dn}.</div><div class="dl">${d.label}${(() => { const w = wxDay(d.date); return w ? ` <span class="dw">${ic(WX(w.code)[0])}${w.max}°</span>` : ''; })()}</div><span class="ds">${esc(d.sub)}</span></button>`).join('');
     const d = DAYS[ui.day]; const now = amsNowMin();
     const pq = (ui.q.plan || '').trim().toLowerCase();
     const stops = pq ? allStops().filter((s) => pq.split(/\s+/).every((w) => (hay(s) + ' ' + DAYS[s.day].label + ' ' + s.time).toLowerCase().includes(w))) : dayStops(ui.day);
     const nextId = (allStops().find((s) => stopMin(s) > now) || {}).id;
     const walk = stops.length > 1 ? 'https://www.google.com/maps/dir/' + stops.map((s) => enc(s.q || s.name)).join('/') : '';
-    let html = pq ? `<div class="dayhead"><div><h2 class="h2">Suche im Plan</h2><p class="lead" style="margin:0">${stops.length} Treffer an allen Tagen</p></div></div>` : `<div class="dayhead"><div><h2 class="h2">${esc(d.label)}, ${d.dn}. Dezember</h2><p class="lead" style="margin:0">${esc(d.title)}</p></div>
+    let html = pq ? `<div class="dayhead"><div><h2 class="h2">Suche im Plan</h2><p class="lead" style="margin:0">${stops.length} Treffer an allen Tagen</p></div></div>` : `<div class="dayhead"><div><h2 class="h2">${esc(d.label)}, ${d.dn}. Dezember</h2><p class="lead" style="margin:0">${esc(d.title)}</p>${(() => { const w = wxDay(d.date); return w ? `<p class="wxline">${ic(WX(w.code)[0])}<b>${esc(WX(w.code)[1])}, ${w.max}° / ${w.min}°</b> · Regen ${w.rain} %${w.mm ? ' (' + String(w.mm).replace('.', ',') + ' mm)' : ''} · Wind bis ${w.wind} km/h · ${esc(wxRainStart(d.date))}${w.rain >= 50 ? ` · ${ic('umbrella')}Schirm einpacken` : ''}</p>` : ''; })()}</div>
       <div class="row">${walk ? `<a class="btn" target="_blank" rel="noopener" href="${esc(walk)}">${ic('route')}Tagesroute</a>` : ''}<button class="btn" onclick="downloadIcs('${ui.day}')">${ic('download')}Kalender</button></div></div>`;
     if (pq) html = html.replace(/<div class="row">[\s\S]*$/, '');
     html += '<div class="stops">';
@@ -568,7 +638,7 @@
         <div>
           <div class="body"><div>
             <h4>${esc(s.name)}</h4>
-            <div class="meta">${pq ? `<span class="chip price">${esc(DAYS[s.day].short + ' ' + DAYS[s.day].dn + '.')}</span>` : ''}${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(s.price)}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}<span class="gpr" data-gp="rating" data-q="${esc(gq(s))}" ${geo(s)}>${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</span></div>
+            <div class="meta">${pq ? `<span class="chip price">${esc(DAYS[s.day].short + ' ' + DAYS[s.day].dn + '.')}</span>` : ''}${s.area ? `<span class="chip">${ic('map-pin')}${esc(s.area)}</span>` : ''}${s.price ? `<span class="chip price">${ic('ticket')}${esc(px(s.price))}</span>` : ''}${s.id === nextId ? `<span class="chip warn">${ic('clock')}Als nächstes</span>` : ''}${(() => { const w = wxHour(DAYS[s.day].date, s.time); return w ? `<span class="chip" title="${esc(WX(w.code)[1])}">${ic(WX(w.code)[0])}${w.t}°${w.rain >= 40 ? ' · ' + w.rain + ' %' : ''}</span>` : ''; })()}<span class="gpr" data-gp="rating" data-q="${esc(gq(s))}" ${geo(s)} data-at="${stopMin(s)}">${s.rating ? `<span class="chip star">${ic('star')}${esc(s.rating)}</span>` : ''}</span></div>
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
@@ -616,10 +686,10 @@
   const FOOD_COL = { streetfood: '#D2001F', sitdown: '#1D4E89', brunch: '#E8A317' };
   const cuName = (k) => (keyItem('cuisine', k) || {}).name || '';
   const foodCard = (s) => spotCard(s, 'food', FOOD_COL[s.cat] || '#D2001F',
-    `${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
+    `${s.price ? `<span class="chip price">${esc(px(s.price))}</span>` : ''}${s.cuisine && cuName(s.cuisine) ? `<span class="chip">${ic('utensils')}${esc(cuName(s.cuisine))}</span>` : ''}<span class="chip">${esc((FOOD_CATS.find((c) => c[0] === s.cat) || ['', ''])[1])}</span>`,
     `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`);
   const adultCard = (s) => spotCard(s, 'night', '#9D174D',
-    `<span class="chip">${ic(ADULT_ICON[s.kind] || 'info')}${esc((ADULT_KINDS.find((k) => k[0] === s.kind) || ['', 'Sonstiges'])[1])}</span>${s.price ? `<span class="chip price">${esc(s.price)}</span>` : ''}`,
+    `<span class="chip">${ic(ADULT_ICON[s.kind] || 'info')}${esc((ADULT_KINDS.find((k) => k[0] === s.kind) || ['', 'Sonstiges'])[1])}</span>${s.price ? `<span class="chip price">${esc(px(s.price))}</span>` : ''}`,
     `<div class="where">${ic('map-pin')}${esc(s.areaLabel || '')}${s.hours ? ` · ${ic('clock')}${esc(s.hours)}` : ''}</div>`);
   const shopCard = (s) => spotCard(s, 'night', '#13804B',
     `<span class="chip ok">${ic(s.cat === 'quality' ? 'star' : 'sofa')}${esc(s.badge || (s.cat === 'quality' ? 'Qualität' : 'Lounge'))}</span>${s.payment ? `<span class="chip">${esc(s.payment)}</span>` : ''}`,
@@ -1213,6 +1283,19 @@
 
   // ---------- Start ----------
   $('me-name').textContent = me.name || 'Name setzen';
+  $('cur-btn').setAttribute('aria-pressed', String(showChf));
+  loadWeather(); loadFx(); setInterval(loadWeather, 3 * 3600000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  window.addEventListener('online', () => { load(); flushQueue(); });
+  window.addEventListener('offline', () => { setSync(false, 'Offline'); $('sync').className = 'sync off'; });
+  let installEvt = null;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const showEl = (id) => { const el = $(id); if (el) el.hidden = false; };
+  if (standalone) showEl('install-done');
+  else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) showEl('install-ios');
+  else showEl('install-and');
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; showEl('install-btn'); });
+  window.installApp = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('install-btn').hidden = true; };
   applyTheme(); mapBlocks(); renderRules(); budgetValues();
   const legacy = { itinerary: 'plan', nightlife: 'night' };
   const h = (location.hash || '').slice(1);

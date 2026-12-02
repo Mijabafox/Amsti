@@ -28,7 +28,7 @@ module.exports = async function handler(req, res) {
   if (!KEY) return send(res, { disabled: true }, 300);
   if (q.length < 3) return send(res, { error: 'q fehlt' }, 300);
 
-  const ck = 'ams:gp:' + q.toLowerCase();
+  const ck = 'ams:gp2:' + q.toLowerCase();
   const cached = await redis([['GET', ck]]);
   if (cached && cached[0]) return send(res, JSON.parse(cached[0]), 86400);
 
@@ -38,7 +38,7 @@ module.exports = async function handler(req, res) {
   try {
     const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': 'places.id,places.displayName,places.rating,places.userRatingCount,places.googleMapsUri,places.websiteUri,places.photos.name,places.photos.authorAttributions' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': 'places.id,places.displayName,places.rating,places.userRatingCount,places.googleMapsUri,places.websiteUri,places.photos.name,places.photos.authorAttributions,places.regularOpeningHours.periods,places.regularOpeningHours.weekdayDescriptions' },
       body: JSON.stringify(body)
     });
     const j = await r.json().catch(() => ({}));
@@ -49,7 +49,10 @@ module.exports = async function handler(req, res) {
       rating: pl.rating || null, count: pl.userRatingCount || 0,
       maps: pl.googleMapsUri || '', web: pl.websiteUri || '',
       photo: (pl.photos && pl.photos[0] && pl.photos[0].name) || '',
-      photoBy: (pl.photos && pl.photos[0] && pl.photos[0].authorAttributions && pl.photos[0].authorAttributions[0] && pl.photos[0].authorAttributions[0].displayName) || ''
+      photoBy: (pl.photos && pl.photos[0] && pl.photos[0].authorAttributions && pl.photos[0].authorAttributions[0] && pl.photos[0].authorAttributions[0].displayName) || '',
+      // Öffnungszeiten kompakt: [[TagAuf, StundeAuf, MinAuf, TagZu, StundeZu, MinZu], ...] (Tag 0 = Sonntag)
+      hours: ((pl.regularOpeningHours && pl.regularOpeningHours.periods) || []).map((x) => [x.open && x.open.day, x.open && x.open.hour, x.open && x.open.minute, x.close ? x.close.day : null, x.close ? x.close.hour : null, x.close ? x.close.minute : null]),
+      hoursText: (pl.regularOpeningHours && pl.regularOpeningHours.weekdayDescriptions) || []
     } : { none: true };
     await redis([['SET', ck, JSON.stringify(out), 'EX', String(TTL)]]);
     return send(res, out, 86400);
