@@ -546,7 +546,7 @@
     }
     const st = d.steps.map((x) => x.m === 'W'
       ? `<span class="lstep walk">${ic('footprints')}${x.min} Min. zu Fuss</span>`
-      : `<span class="lstep tr"><span class="lline" style="${x.color ? `background:${esc(x.color)};color:${esc(x.text || '#fff')}` : ''}">${ic(rtIcon(x.type))}${esc((x.vehicle ? x.vehicle + ' ' : '') + x.line)}</span><span><b>${esc(x.dep)}</b> ${esc(x.from)} → <b>${esc(x.arr)}</b> ${esc(x.to)}${x.head ? ` <span class="muted">(Richtung ${esc(x.head)})</span>` : ''}${x.stops ? ` · ${x.stops} Halte` : ''}</span></span>`).join('');
+      : `<span class="lstep tr"><span class="lline" style="${x.color ? `background:${esc(x.color)};color:${esc(x.text || '#fff')}` : ''}">${ic(rtIcon(x.type))}${esc(((x.vehicle ? x.vehicle.replace(/Straßenbahn/g, 'Tram').replace(/ß/g, 'ss') + ' ' : '') + x.line))}</span><span><b>${esc(x.dep)}</b> ${esc(String(x.from).replace(/ß/g, 'ss'))} → <b>${esc(x.arr)}</b> ${esc(String(x.to).replace(/ß/g, 'ss'))}${x.head ? ` <span class="muted">(Richtung ${esc(String(x.head).replace(/ß/g, 'ss'))})</span>` : ''}${x.stops ? ` · ${x.stops} Halte` : ''}</span></span>`).join('');
     const tr = d.steps.filter((x) => x.m === 'T');
     body.innerHTML = `<div class="legsum"><b>${d.min} Min.</b>${tr.length ? ` · ${tr.length === 1 ? 'direkt' : (tr.length - 1) + '× umsteigen'}` : ' · nur zu Fuss'}${tr[0] && tr[0].dep ? ` · los um ${esc(tr[0].dep)}` : ''}</div>${st}`;
   }
