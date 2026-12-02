@@ -49,8 +49,8 @@ module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   try {
     if (p.get('raw')) { // Diagnose: Rohdaten zu einem Namen (vorübergehend)
-      const all = await getJson('/stopareacode', 25000); const r = norm(p.get('raw'));
-      return send(res, Object.entries(all || {}).filter(([k, v]) => norm(JSON.stringify(v)).includes(r)).slice(0, 8), 60);
+      const all = await getJson(p.get('src') === 'tpc' ? '/tpc' : '/stopareacode', 25000); const r = norm(p.get('raw'));
+      const ent = Object.entries(all || {}); return send(res, { total: ent.length, sample: ent.slice(0, 2), hits: ent.filter(([k, v]) => norm(k + ' ' + JSON.stringify(v)).includes(r)).slice(0, 8) }, 60);
     }
     const idx = await index();
     if (p.get('list')) {
