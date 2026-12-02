@@ -1686,6 +1686,103 @@
     tlPending = false; el.innerHTML = html;
   }
 
+  // ---------- Speicher & Download ----------
+  const fmtMB = (b) => (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)).toString().replace('.', ',') + ' MB';
+  let stor = null;
+  window.loadStorage = async () => {
+    const el = $('storage'); if (!el) return;
+    if (!navigator.onLine) { el.innerHTML = '<p class="muted small">Ohne Internet nicht verfügbar.</p>'; return; }
+    el.innerHTML = '<p class="muted small">Wird berechnet …</p>';
+    try { const r = await fetch('/api/photo?stats=1', { cache: 'no-store' }); stor = await r.json(); if (!r.ok) throw new Error(stor.error || r.status); }
+    catch (e) { el.innerHTML = `<p class="muted small">Speicher gerade nicht abrufbar (${esc(e.message)}).</p>`; return; }
+    renderStorage();
+  };
+  function renderStorage() {
+    const el = $('storage'); if (!el || !stor) return;
+    const lim = (stor.limitMB || 250) * 1048576;
+    const waste = stor.trash.bytes + stor.orphan.bytes; const wasteN = stor.trash.n + stor.orphan.n;
+    const used = stor.photos.bytes + stor.voices.bytes + waste;
+    const pc = (b) => Math.max(b ? 0.6 : 0, (b / lim) * 100);
+    const live = list('photo').length + list('voice').length;
+    el.innerHTML = `
+      <div class="row between small" style="font-weight:700;margin:12px 0 6px"><span>${fmtMB(used)} von ${stor.limitMB} MB durch Fotos &amp; Sprachnachrichten</span><span>${Math.round((used / lim) * 100)} %</span></div>
+      <div class="stbar"><i style="width:${pc(stor.photos.bytes)}%;background:var(--canal)"></i><i style="width:${pc(stor.voices.bytes)}%;background:var(--red)"></i><i style="width:${pc(waste)}%;background:var(--ink-3)"></i></div>
+      <div class="stleg"><span><i style="background:var(--canal)"></i>Fotos: ${stor.photos.n} · ${fmtMB(stor.photos.bytes)}</span><span><i style="background:var(--red)"></i>Sprachnachrichten: ${stor.voices.n} · ${fmtMB(stor.voices.bytes)}</span><span><i style="background:var(--ink-3)"></i>Gelöscht, belegt noch Platz: ${wasteN} · ${fmtMB(waste)}</span></div>
+      <p class="small muted" style="margin:8px 0 0">Plan, Budget und Kartendaten brauchen zusätzlich ein paar MB. Die genaue Gesamtzahl steht bei Upstash.</p>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" onclick="purgeMedia()" ${wasteN ? '' : 'disabled'}>${ic('trash-2')}Papierkorb endgültig leeren${wasteN ? ' (' + fmtMB(waste) + ')' : ''}</button>
+        <button class="btn red" onclick="downloadZip()" ${live ? '' : 'disabled'}>${ic('download')}Alles als ZIP (${live})</button>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">Endgültig leeren löscht nur Fotos und Sprachnachrichten, die schon im Papierkorb liegen. Danach lassen sie sich nicht mehr zurückholen. Andere Einträge im Papierkorb (Tab Infos) bleiben. Nach 30 Tagen passiert das automatisch.</p>
+      <div id="zip-prog"></div>`;
+  }
+  window.purgeMedia = async () => {
+    if (!stor) return;
+    const n = stor.trash.n + stor.orphan.n;
+    if (!window.confirm(n + ' gelöschte Fotos/Sprachnachrichten endgültig entfernen? Das lässt sich nicht rückgängig machen.')) return;
+    if (!pin && !(await askPin())) return;
+    try {
+      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ op: 'purge' }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+      toast(fmtMB(j.bytes || 0) + ' freigegeben'); loadStorage();
+    } catch (e) { toast('Ging nicht: ' + e.message); }
+  };
+
+  // Minimaler ZIP-Ersteller (ohne Kompression, JPEG und Audio sind schon komprimiert)
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zipBlob(files) {
+    const parts = []; const central = []; let off = 0; const te = new TextEncoder();
+    files.forEach((f) => {
+      const name = te.encode(f.name); const crc = crc32(f.data); const d = new Date(f.ts || Date.now());
+      const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1); const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, time, true); h.setUint16(12, date, true);
+      h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(h.buffer, name, f.data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, time, true); c.setUint16(14, date, true);
+      c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(c.buffer, name);
+      off += 30 + name.length + f.data.length;
+    });
+    const cSize = central.reduce((s, p) => s + (p.byteLength || p.length), 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cSize, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
+  }
+  const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3' };
+  const safeName = (s) => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\n\r\t]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  let zipping = false;
+  window.downloadZip = async () => {
+    if (zipping) return;
+    const all = list('photo').concat(list('voice')).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    if (!all.length) return;
+    zipping = true; const prog = $('zip-prog'); const files = []; let bad = 0; const used = new Set();
+    try {
+      for (let i = 0; i < all.length; i++) {
+        const it = all[i]; if (prog) prog.innerHTML = `<p class="small" style="margin:8px 0 0"><b>Lade ${i + 1} von ${all.length} …</b></p><div class="bar"><i style="width:${(i / all.length) * 100}%;background:var(--ok)"></i></div>`;
+        try {
+          const r = await fetch('/api/photo?id=' + it.id + (it.type === 'photo' ? '&s=f' : '') + '&dl=1'); if (!r.ok) throw new Error(r.status);
+          const data = new Uint8Array(await r.arrayBuffer());
+          const d = new Date(it.ts || 0); const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+          const t = it.target && items[it.target];
+          const label = safeName(it.type === 'voice' ? (it.name || 'Sprachnachricht') : (t ? t.name : '')) ;
+          let base = (it.type === 'voice' ? 'Sprachnachrichten/' : 'Fotos/') + [stamp, safeName(it.author), label].filter(Boolean).join('_');
+          let n = 2; const ext = it.type === 'voice' ? (EXT[it.mime] || EXT[(r.headers.get('content-type') || '').split(';')[0]] || 'webm') : 'jpg';
+          let name = base + '.' + ext; while (used.has(name)) name = base + '_' + n++ + '.' + ext; used.add(name);
+          files.push({ name, data, ts: it.ts });
+        } catch (e) { bad++; }
+      }
+      if (!files.length) throw new Error('nichts geladen');
+      const blob = zipBlob(files);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'amsterdam-album-' + new Date().toISOString().slice(0, 10) + '.zip';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      if (prog) prog.innerHTML = `<p class="small" style="margin:8px 0 0;color:var(--ok);font-weight:700">ZIP mit ${files.length} Dateien (${fmtMB(blob.size)}) erstellt${bad ? `, ${bad} konnten nicht geladen werden` : ''}.</p>`;
+    } catch (e) { if (prog) prog.innerHTML = ''; toast('ZIP ging nicht: ' + e.message); }
+    finally { zipping = false; }
+  };
+
   // ---------- Tabs ----------
   const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'album', 'info'];
   function switchTab(tab) {
@@ -1700,6 +1797,7 @@
     if (tab === 'oev') setTimeout(initOev, 40);
     initDepSearch(); depTimer(tab === 'oev');
     if (tab === 'info') { loadTrash(); renderPush(); }
+    if (tab === 'album') loadStorage();
     if (tab === 'wetter') setTimeout(renderWx, 40);
     renderWxChip();
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }

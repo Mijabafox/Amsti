@@ -114,7 +114,11 @@ async function trashList() {
   const [flat] = await redis([['HGETALL', TRASH]]);
   const out = []; const old = []; const limit = Date.now() - 30 * 86400000;
   for (let i = 0; i < (flat || []).length; i += 2) { try { const e = JSON.parse(flat[i + 1]); if (e.at < limit) old.push(flat[i]); else out.push(e); } catch (e) { /* kaputt */ } }
-  if (old.length) await redis([['HDEL', TRASH, ...old]]);
+  if (old.length) {
+    // Fotos und Sprachnachrichten: auch die Dateien endgültig löschen
+    const media = old.flatMap((id) => (/^ph_/.test(id) ? ['ams:phf:' + id, 'ams:pht:' + id] : /^vo_/.test(id) ? ['ams:voa:' + id, 'ams:vom:' + id] : []));
+    await redis([['HDEL', TRASH, ...old], ...(media.length ? [['DEL', ...media]] : [])]);
+  }
   return out.sort((a, b) => b.at - a.at);
 }
 async function restore(ids) {

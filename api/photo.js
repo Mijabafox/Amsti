@@ -4,6 +4,8 @@
 // Sprachnachrichten (vo_*): Audio als Base64, max. ca. 2 Minuten.
 //   POST /api/photo {id, audio, mime}  (Base64, darf mit data:audio/...;base64, beginnen, PIN nötig)
 //   GET/HEAD /api/photo?id=vo_..  liefert die Audiodaten, unterstützt Range-Anfragen (nötig für iOS Safari)
+// Speicher: GET /api/photo?stats=1  -> belegte Grösse (aktiv, im Papierkorb, verwaist)
+//           POST /api/photo {op:'purge'} (PIN) -> Dateien aus dem Papierkorb und verwaiste Dateien endgültig löschen
 const { redis, json, pinOk } = require('./_redis.js');
 const ID = /^ph_[a-z0-9]{6,40}$/;
 const VID = /^vo_[a-z0-9]{6,40}$/;
@@ -61,10 +63,47 @@ async function postVoice(res, b) {
   return json(res, 200, { ok: true });
 }
 
+// Alle Medien-Schlüssel einsammeln und nach Status einteilen
+async function mediaScan() {
+  const keys = [];
+  for (const pat of ['ams:ph?:*', 'ams:vo?:*']) {
+    let cur = '0'; let guard = 0;
+    do { const [r] = await redis([['SCAN', cur, 'MATCH', pat, 'COUNT', '1000']]); cur = String(r[0]); keys.push(...r[1]); } while (cur !== '0' && ++guard < 200);
+  }
+  const uniq = [...new Set(keys)];
+  const lens = uniq.length ? await redis(uniq.map((k) => ['STRLEN', k])) : [];
+  const byId = {};
+  uniq.forEach((k, i) => { const id = k.split(':')[2]; if (!id) return; const e = (byId[id] = byId[id] || { keys: [], bytes: 0 }); e.keys.push(k); e.bytes += Number(lens[i]) || 0; });
+  const ids = Object.keys(byId);
+  const [live, trash] = ids.length ? await redis([['HMGET', 'ams:items', ...ids], ['HMGET', 'ams:trash', ...ids]]) : [[], []];
+  ids.forEach((id, i) => { byId[id].state = live[i] ? 'live' : trash[i] ? 'trash' : 'orphan'; });
+  return byId;
+}
+async function stats(res) {
+  const byId = await mediaScan();
+  const out = { photos: { n: 0, bytes: 0 }, voices: { n: 0, bytes: 0 }, trash: { n: 0, bytes: 0 }, orphan: { n: 0, bytes: 0 }, limitMB: 250 };
+  Object.entries(byId).forEach(([id, e]) => {
+    const g = e.state === 'live' ? (id.startsWith('vo_') ? out.voices : out.photos) : out[e.state];
+    g.n++; g.bytes += e.bytes;
+  });
+  return json(res, 200, out);
+}
+async function purge(res) {
+  const byId = await mediaScan();
+  const gone = Object.entries(byId).filter(([, e]) => e.state !== 'live');
+  const keys = gone.flatMap(([, e]) => e.keys); const trashIds = gone.filter(([, e]) => e.state === 'trash').map(([id]) => id);
+  const cmds = [];
+  for (let i = 0; i < keys.length; i += 200) cmds.push(['DEL', ...keys.slice(i, i + 200)]);
+  if (trashIds.length) cmds.push(['HDEL', 'ams:trash', ...trashIds]);
+  if (cmds.length) await redis(cmds);
+  return json(res, 200, { ok: true, removed: gone.length, bytes: gone.reduce((s, [, e]) => s + e.bytes, 0) });
+}
+
 module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET' || req.method === 'HEAD') {
       const p = new URL(req.url, 'http://x').searchParams; const id = p.get('id') || '';
+      if (p.get('stats') && req.method === 'GET') return await stats(res);
       if (VID.test(id)) return await getVoice(req, res, id);
       if (req.method === 'HEAD') return json(res, 405, { error: 'Methode nicht erlaubt' });
       if (!ID.test(id)) { res.statusCode = 404; return res.end(''); }
@@ -76,6 +115,7 @@ module.exports = async function handler(req, res) {
     if (req.method !== 'POST') return json(res, 405, { error: 'Methode nicht erlaubt' });
     if (!pinOk(req)) return json(res, 401, { error: 'PIN falsch' });
     const b = await body(req);
+    if (b.op === 'purge') return await purge(res);
     if (VID.test(b.id || '')) return await postVoice(res, b);
     const strip = (x) => String(x || '').replace(/^data:image\/jpeg;base64,/, '');
     const full = strip(b.full); const thumb = strip(b.thumb);

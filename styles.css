@@ -564,3 +564,11 @@ a.chip.star:hover { filter: brightness(.95); }
 .vhead > .ic { color: var(--red); flex: none; }
 .vhead b { display: block; }
 @media (max-width: 440px) { .wxchip .lbl { display: none; } .wxchip { padding: 0 9px; } }
+
+/* Speicher */
+.stbar { display: flex; height: 12px; border-radius: 99px; background: var(--paper-2); overflow: hidden; }
+.stbar i { display: block; height: 100%; }
+.stleg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; }
+.stleg span { display: inline-flex; align-items: center; gap: 6px; }
+.stleg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+#storage-panel .btn[disabled] { opacity: .5; }

@@ -1,5 +1,5 @@
 // Offline-Modus: App-Dateien, zuletzt geladene Daten, Bilder und Kartenkacheln werden zwischengespeichert.
-const V = 'amsti-v5';
+const V = 'amsti-v6';
 const SHELL = ['/', '/index.html', '/app.js', '/styles.css', '/manifest.webmanifest', '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css', '/vendor/MarkerCluster.Default.css', '/vendor/chart.umd.js', '/vendor/fonts/archivo.woff2', '/vendor/fonts/inter.woff2', '/images/hero.jpg', '/images/icon-192.png'];
 const DATA_FIRST = ['/api/state']; // immer frisch, offline letzter Stand
 const SWR = ['/api/places', '/api/weather', '/api/fx', '/api/gplace', '/api/route', '/api/preview'];
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(req.url);
   if (u.origin === location.origin) {
     // Sprachnachrichten direkt laden: Safari braucht Range-Anfragen, die der Cache nicht kann
-    if (req.headers.has('range') || (u.pathname.startsWith('/api/photo') && /^vo_/.test(u.searchParams.get('id') || ''))) return;
+    if (req.headers.has('range') || (u.pathname.startsWith('/api/photo') && (/^vo_/.test(u.searchParams.get('id') || '') || u.searchParams.has('dl') || u.searchParams.has('stats')))) return;
     if (DATA_FIRST.some((p) => u.pathname.startsWith(p))) return e.respondWith(networkFirst(req, V + '-data'));
     if (SWR.some((p) => u.pathname.startsWith(p))) return e.respondWith(staleWhileRevalidate(req, V + '-api', 600));
     if (IMG.some((p) => u.pathname.startsWith(p))) return e.respondWith(staleWhileRevalidate(req, V + '-img', 300));
