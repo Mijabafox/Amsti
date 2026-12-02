@@ -27,31 +27,41 @@ async function getJson(path, ms) {
 }
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
-// Index aller Haltestellenbereiche in Amsterdam: Name -> [Codes], 7 Tage in Upstash
+// Index aller Halte in/um Amsterdam: Name -> { sa: [Haltestellenbereich-Codes], tp: [Haltepunkt-Codes] }, 7 Tage in Upstash.
+// Quelle 1: /stopareacode (z. B. Centraal). Quelle 2: Haltepunkte aller GVB-Linien (/line), weil OVapi
+// manche GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
+const inBox = (lat, lng) => lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
+function collectTp(obj, out) {
+  if (!obj || typeof obj !== 'object') return;
+  if (obj.TimingPointCode && obj.TimingPointName) { out.push(obj); return; }
+  for (const v of Object.values(obj)) collectTp(v, out);
+}
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx2']]);
+  const c = await redis([['GET', 'ams:ovidx3']]);
   if (c && c[0]) return JSON.parse(c[0]);
-  const all = await getJson('/stopareacode', 25000);
   const idx = {};
+  const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
+  const all = await getJson('/stopareacode', 25000);
   for (const [code, v] of Object.entries(all || {})) {
-    if (!v) continue;
-    const lat = parseFloat(v.Latitude); const lng = parseFloat(v.Longitude);
-    const inBox = lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
-    if (!inBox && !/amsterdam/i.test(v.TimingPointTown || '')) continue;
-    const name = v.TimingPointName || ''; if (!name) continue;
-    (idx[name] = idx[name] || []).push(code);
+    if (!v || !v.TimingPointName) continue;
+    if (!inBox(parseFloat(v.Latitude), parseFloat(v.Longitude)) && !/amsterdam/i.test(v.TimingPointTown || '')) continue;
+    add(v.TimingPointName, 'sa', code);
   }
-  await redis([['SET', 'ams:ovidx2', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
+  try {
+    const lines = Object.keys((await getJson('/line', 15000)) || {}).filter((k) => /^GVB_/.test(k));
+    for (let i = 0; i < lines.length; i += 30) {
+      const part = await getJson('/line/' + lines.slice(i, i + 30).map(encodeURIComponent).join(','), 15000).catch(() => null);
+      const tps = []; collectTp(part, tps);
+      tps.forEach((t) => { const lat = parseFloat(t.Latitude); const lng = parseFloat(t.Longitude); if (Number.isFinite(lat) && !inBox(lat, lng)) return; add(t.TimingPointName, 'tp', String(t.TimingPointCode)); });
+    }
+  } catch (e) { /* ohne Linien-Halte weiter */ }
+  await redis([['SET', 'ams:ovidx3', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
   return idx;
 }
 
 module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   try {
-    if (p.get('raw')) { // Diagnose: Rohdaten zu einem Namen (vorübergehend)
-      const all = await getJson(p.get('src') === 'tpc' ? '/tpc' : '/stopareacode', 25000); const r = norm(p.get('raw'));
-      const ent = Object.entries(all || {}); return send(res, { total: ent.length, sample: ent.slice(0, 2), hits: ent.filter(([k, v]) => norm(k + ' ' + JSON.stringify(v)).includes(r)).slice(0, 8) }, 60);
-    }
     const idx = await index();
     if (p.get('list')) {
       const s = norm(p.get('s'));
@@ -64,19 +74,26 @@ module.exports = async function handler(req, res) {
     const keys = Object.keys(idx);
     const name = keys.find((n) => norm(n) === nq) || keys.find((n) => bare(n) === nq) || keys.find((n) => bare(n).startsWith(nq)) || keys.find((n) => norm(n).includes(nq));
     if (!name) return send(res, { error: 'Haltestelle nicht gefunden', q }, 300);
-    const codes = idx[name].slice(0, 8);
-    const data = await getJson('/stopareacode/' + codes.map(encodeURIComponent).join(','), 9000);
+    const ent = idx[name];
+    const calls = [];
+    if (ent.sa.length) calls.push(getJson('/stopareacode/' + ent.sa.slice(0, 8).map(encodeURIComponent).join(','), 9000).catch(() => null));
+    if (ent.tp.length) calls.push(getJson('/tpc/' + ent.tp.slice(0, 12).map(encodeURIComponent).join(','), 9000).catch(() => null));
+    const results = await Promise.all(calls);
     const out = [];
-    for (const area of Object.values(data || {})) {
-      for (const tp of Object.values(area || {})) {
-        for (const ps of Object.values((tp && tp.Passes) || {})) {
+    const walk = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (o.Passes && typeof o.Passes === 'object') {
+        for (const ps of Object.values(o.Passes)) {
           if (!ps || ps.TripStopStatus === 'PASSED' || ps.TripStopStatus === 'ARRIVED') continue;
           const exp = ps.ExpectedDepartureTime || ps.TargetDepartureTime; const plan = ps.TargetDepartureTime || exp;
           if (!exp) continue;
-          out.push({ line: ps.LinePublicNumber || '', type: ps.TransportType || '', to: ps.DestinationName50 || '', exp, plan, cancel: ps.TripStopStatus === 'CANCEL', live: ps.TripStopStatus === 'DRIVING' || ps.TripStopStatus === 'ARRIVED' });
+          out.push({ line: ps.LinePublicNumber || '', type: ps.TransportType || '', to: ps.DestinationName50 || '', exp, plan, cancel: ps.TripStopStatus === 'CANCEL', live: ps.TripStopStatus === 'DRIVING' });
         }
+        return;
       }
-    }
+      for (const v of Object.values(o)) walk(v);
+    };
+    results.forEach(walk);
     // Duplikate (gleiche Fahrt an mehreren Masten) entfernen, nach Zeit sortieren
     const seen = new Set();
     const list = out.sort((a, b) => a.exp.localeCompare(b.exp)).filter((x) => { const k = x.line + x.to + x.exp; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 14);
