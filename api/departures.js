@@ -64,6 +64,11 @@ async function index() {
 module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   try {
+    if (p.get('osm')) { // vorübergehend: OSM-Tags der Halte ums Hotel
+      const q = '[out:json][timeout:20];(node(around:700,52.3869,4.8530)["highway"="bus_stop"];node(around:700,52.3869,4.8530)["public_transport"];node(around:900,52.3884,4.8459)["railway"];);out tags;';
+      const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const j = await r.json(); return send(res, (j.elements || []).map((e) => e.tags), 5);
+    }
     if (p.get('diag')) { // vorübergehend
       const t0 = Date.now(); let L; try { L = await getJson('/line', 20000); } catch (e) { return send(res, { lineErr: e.message, ms: Date.now() - t0 }, 5); }
       const keys = Object.keys(L || {}); const gvb = keys.filter((k) => (L[k] || {}).TransportType === 'METRO');
