@@ -21,7 +21,7 @@ const ALL_SEED = (() => {
 const KEY = 'ams:items';
 const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
 const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult', 'meet', 'loc', 'photo'];
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult', 'meet', 'loc', 'photo', 'poll', 'pollvote', 'pack', 'packmark'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -92,7 +92,7 @@ async function put(item) {
 
 // Gelöschtes wandert 30 Tage in den Papierkorb (ausser Votes und Live-Standorte)
 const TRASH = 'ams:trash';
-const NO_TRASH = ['vote', 'loc'];
+const NO_TRASH = ['vote', 'loc', 'pollvote', 'packmark'];
 async function del(ids, by) {
   if (USE_MEMORY) {
     mem.trash = mem.trash || {};

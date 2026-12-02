@@ -72,6 +72,7 @@
     area: { title: 'Viertel', fields: [{ k: 'name', label: 'Name des Viertels', req: true, hint: 'z. B. «Chinatown (Zeedijk)»' }] },
     cuisine: { title: 'Küche', fields: [{ k: 'name', label: 'Art des Essens', req: true, hint: 'z. B. «Pizza», «Sushi», «Vegan»' }] },
     check: { title: 'Checklisten-Punkt', fields: [{ k: 'text', label: 'Was ist zu tun?', req: true }] },
+    pack: { title: 'Pack-Punkt', fields: [{ k: 'text', label: 'Was muss mit?', req: true }] },
     member: { title: 'Crew-Mitglied', fields: [{ k: 'name', label: 'Name', req: true }] },
     info: { title: 'Info', fields: [{ k: 'name', label: 'Titel', req: true }, { k: 'tel', label: 'Telefon (optional)', type: 'tel' }, { k: 'text', label: 'Details', type: 'textarea' }] },
     budget: { title: 'Budget-Posten', fields: [
@@ -295,7 +296,7 @@
     if (old && 'img' in v && v.img !== old.img) { v.imgCredit = ''; v.imgLink = ''; }
     const item = Object.assign({}, old || Object.assign({ id: rid(type.slice(0, 2)), type }, preset || {}), v, { by: me.name });
     if (type === 'check') { item.done = old ? !!old.done : false; item.order = old ? old.order : Date.now(); item.by = old ? old.by : ''; }
-    if (['member', 'budget', 'info', 'area', 'cuisine'].includes(type)) item.order = old && old.order ? old.order : Date.now();
+    if (['member', 'budget', 'info', 'area', 'cuisine', 'pack'].includes(type)) item.order = old && old.order ? old.order : Date.now();
     if ((type === 'area' || type === 'cuisine') && !item.key) item.key = item.id;
     const ref = old || preset;
     if ('q' in v && (!ref || ref.q !== v.q || ref.lat == null)) {
@@ -310,7 +311,7 @@
   async function deleteItem(id) {
     const it = items[id]; if (!it) return;
     if (!window.confirm('«' + (it.name || it.text) + '» wirklich löschen?')) return;
-    const related = Object.values(items).filter((x) => (x.type === 'comment' || x.type === 'vote') && x.target === id).map((x) => x.id);
+    const related = Object.values(items).filter((x) => (x.type === 'comment' || x.type === 'vote' || x.type === 'pollvote' || x.type === 'packmark') && x.target === id).map((x) => x.id);
     await delItems([id, ...related]);
   }
   async function toggleCheck(id) {
@@ -1351,8 +1352,132 @@
     renderCrew();
   };
 
+  // ---------- Schnellaktionen: Heimweg, Notfall, Ausgabe ----------
+  function renderQuick() {
+    const el = $('quickbar'); if (!el) return;
+    el.innerHTML = `<button class="qbtn" onclick="goHome()">${ic('house', 'ic')}<span>Heimweg</span></button><button class="qbtn sos" onclick="openSos()">${ic('siren', 'ic')}<span>Notfall</span></button><button class="qbtn" onclick="quickSpend()">${ic('zap', 'ic')}<span>Ausgabe</span></button><button class="qbtn" onclick="document.getElementById('polls').scrollIntoView({behavior:'smooth'})">${ic('chart-bar', 'ic')}<span>Abstimmen</span></button>`;
+  }
+  const getPos = () => new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) }), () => resolve(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+  window.goHome = async () => {
+    const box = $('home-res'); box.hidden = false;
+    box.innerHTML = '<div class="panel"><b>Suche deinen Standort …</b></div>';
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const pos = share.my || await getPos();
+    const hotelQ = HOTEL.lat + ',' + HOTEL.lng;
+    const gm = (o) => `<a class="btn red" target="_blank" rel="noopener" href="${esc('https://www.google.com/maps/dir/?api=1' + (o ? '&origin=' + o.lat + ',' + o.lng : '') + '&destination=' + hotelQ + '&travelmode=transit')}">${ic('navigation')}In Google Maps</a>`;
+    const close = `<button class="iconbtn" onclick="document.getElementById('home-res').hidden=true" aria-label="Schliessen">${ic('x')}</button>`;
+    const taxi = `<button class="btn" onclick="openSos(true)">${ic('building-2')}Adresse fürs Taxi</button>`;
+    if (!pos) { box.innerHTML = `<div class="panel"><div class="row between"><h3 class="h3" style="margin:0">${ic('house', 'ic')} Heimweg ins Hotel</h3>${close}</div><p class="muted">Standort nicht verfügbar (Freigabe im Browser prüfen). Google Maps nimmt deinen Standort selbst:</p><div class="row">${gm(null)}${taxi}</div></div>`; return; }
+    const km = distM(pos, HOTEL) / 1000;
+    box.innerHTML = `<div class="panel"><b>Suche Verbindung ins Hotel …</b></div>`;
+    let d; try { d = await (await fetch(`/api/route?o=${pos.lat},${pos.lng}&d=${hotelQ}&t=${enc(isoLocal(amsNowMin()))}&by=depart&alt=1`)).json(); } catch (e) { d = { error: 'Netz' }; }
+    const h = new Date(amsNowMin() * 60000).getUTCHours();
+    const night = h >= 0 && h < 6;
+    let body;
+    if (km < 0.25) body = '<p style="margin:0">Du bist schon beim Hotel. Gute Nacht!</p>';
+    else if (d && d.routes && d.routes.length) {
+      body = d.routes.slice(0, 3).map((rt) => {
+        const tr = rt.steps.filter((x) => x.m === 'T');
+        const fake = document.createElement('div'); fake.innerHTML = '<div class="legbody"></div>'; rtRender(fake, rt);
+        return `<div class="oevcard"><div class="top"><b class="big">${rt.min} Min.</b>${tr[0] ? `<span>los ${esc(tr[0].dep)} · an ${esc(tr[tr.length - 1].arr)}</span>` : '<span>nur zu Fuss</span>'}<span class="muted small">${tr.length ? (tr.length === 1 ? 'direkt' : (tr.length - 1) + '× umsteigen') : ''}</span></div>${fake.querySelector('.legbody').innerHTML.replace(/<div class="legsum">[\s\S]*?<\/div>/, '')}</div>`;
+      }).join('');
+    } else body = `<p class="muted" style="margin:0">${d && d.none ? 'Keine ÖV-Verbindung gefunden.' : 'Verbindung gerade nicht abrufbar.'} Google Maps hilft weiter.</p>`;
+    box.innerHTML = `<div class="panel"><div class="row between"><h3 class="h3" style="margin:0">${ic('house', 'ic')} Heimweg ins Hotel <span class="small muted">(${km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1).replace('.', ',') + ' km'} Luftlinie)</span></h3>${close}</div>
+      ${night ? '<p class="small" style="margin:6px 0 10px"><b>Nachts</b> (ca. 0:30–6 Uhr) fahren nur Nachtbusse (N-Linien). Wenn nichts Sinnvolles kommt: Taxi oder Uber, Adresse über den Knopf unten zeigen.</p>' : ''}
+      <div class="oevres">${body}</div><div class="row" style="margin-top:10px">${gm(pos)}${taxi}</div></div>`;
+  };
+
+  window.openSos = (taxiOnly) => {
+    const infos = list('info').filter((i) => i.tel).sort(byOrder);
+    const tel = (n) => String(n).replace(/[^0-9+]/g, '');
+    $('sos-in').innerHTML = `
+      <div class="sos-hotel">
+        <div class="small">Breng me naar dit adres, alstublieft · Bitte hierhin</div>
+        <b>ibis Amsterdam City West</b>
+        <div class="addr">Transformatorweg 36<br>1014 AK Amsterdam</div>
+        <a class="btn" target="_blank" rel="noopener" href="${esc('https://www.google.com/maps/search/?api=1&query=' + enc(HOTEL.q))}">${ic('map')}Karte</a>
+      </div>
+      ${taxiOnly ? '' : `<a class="sos-112" href="tel:112">${ic('phone', 'ic')}<span><b>112</b> Notruf: Polizei, Feuerwehr, Ambulanz</span></a>
+      <div class="sos-list">${infos.filter((i) => tel(i.tel) !== '112').map((i) => `<a href="tel:${esc(tel(i.tel))}"><b>${esc(i.name)}</b><span>${esc(i.tel)}</span></a>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/apotheek/@${HOTEL.lat},${HOTEL.lng},14z">${ic('map-pin')}Apotheke in der Nähe</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${enc('OLVG West, Jan Tooropstraat 164, Amsterdam')}">${ic('map-pin')}Spital OLVG West</a></div>
+      <p class="small muted" style="margin:10px 0 0">Alle Infos und weitere Nummern findest du im Tab Infos. Diese Karte funktioniert auch ohne Internet.</p>`}
+      <button class="btn" style="margin-top:12px;width:100%;justify-content:center" onclick="document.getElementById('sos').close()">Schliessen</button>`;
+    $('sos').showModal();
+  };
+
+  window.quickSpend = async () => {
+    if (!(await askName(false))) return;
+    const crew = members();
+    if (crew.length < 2) { toast('Zuerst im Budget-Tab die Crew eintragen'); switchTab('budget'); return; }
+    const mine = crew.find((m) => m.name.trim().toLowerCase() === String(me.name).trim().toLowerCase());
+    const v = await openForm('Schnell-Ausgabe', [
+      { k: 'amount', label: 'Betrag in €', req: true, inputmode: 'decimal', hint: 'Wird gleichmässig auf alle verteilt.' },
+      { k: 'paidBy', label: 'Wer hat bezahlt?', type: 'select', options: crew.map((m) => [m.id, m.name]) },
+      { k: 'name', label: 'Wofür? (optional)', hint: 'z. B. «Pommes», «Taxi», «Runde Bier»' },
+      { k: 'cat', label: 'Kategorie', type: 'select', options: BUDGET_CATS }
+    ], { paidBy: mine ? mine.id : crew[0].id, cat: 'food' }, 'Eintragen');
+    if (!v) return;
+    const n = parseFloat(String(v.amount).replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n <= 0) { toast('Betrag ungültig'); return; }
+    const day = DAYS[todayKey()] ? DAYS[todayKey()].short + ' ' : '';
+    await putItem({ id: rid('bu'), type: 'budget', name: v.name || (day + 'Ausgabe'), cat: v.cat || 'other', amount: Math.round(n * 100) / 100, mode: 'group', paidBy: v.paidBy, quick: true, order: Date.now(), by: me.name });
+    toast('Eingetragen. Abrechnung steht im Budget-Tab');
+  };
+  function todayKey() { const now = amsNowMin(); const d = new Date(now * 60000).toISOString().slice(0, 10); return Object.keys(DAYS).find((k) => DAYS[k].date === d) || ''; }
+
+  // ---------- Abstimmungen ----------
+  function renderPolls() {
+    const el = $('polls-list'); if (!el) return;
+    const polls = list('poll').sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const votes = list('pollvote');
+    el.innerHTML = polls.map((p) => {
+      const opts = String(p.opts || '').split('\n').filter(Boolean);
+      const vs = votes.filter((v) => v.target === p.id);
+      const myV = vs.find((v) => v.uid === me.uid);
+      const max = Math.max(1, ...opts.map((_, i) => vs.filter((v) => v.opt === i).length));
+      return `<div class="poll">
+        <div class="row between"><b class="pq">${esc(p.name)}</b><span class="small muted">${vs.length} ${vs.length === 1 ? 'Stimme' : 'Stimmen'}${p.by ? ' · von ' + esc(p.by) : ''}</span></div>
+        ${opts.map((o, i) => { const who = vs.filter((v) => v.opt === i); const top = who.length && who.length === max; return `<button class="popt ${myV && myV.opt === i ? 'mine' : ''} ${top ? 'top' : ''}" onclick="pollVote('${p.id}',${i})"><i style="width:${vs.length ? (who.length / vs.length) * 100 : 0}%"></i><span class="pl">${myV && myV.opt === i ? ic('check') : ''}${esc(o)}</span><span class="pc">${who.length || ''}${who.length ? `<small>${esc(who.map((w) => w.author || '?').join(', '))}</small>` : ''}</span></button>`; }).join('')}
+        <div class="row" style="justify-content:flex-end"><button class="iconbtn" onclick="deleteItem('${p.id}')" aria-label="Abstimmung löschen">${ic('trash-2')}</button></div>
+      </div>`;
+    }).join('') || '<div class="empty">Noch keine Abstimmung. Frag die Crew z. B. «Wo essen wir heute Abend?»</div>';
+  }
+  window.newPoll = async () => {
+    if (!(await askName(false))) return;
+    const v = await openForm('Neue Abstimmung', [{ k: 'name', label: 'Frage', req: true, hint: 'z. B. «Wo essen wir heute Abend?»' }, { k: 'opts', label: 'Antworten, eine pro Zeile (2–8)', type: 'textarea', hint: 'z. B.\nRamen Kingdom\nWagamama\nFoodhallen' }], {}, 'Starten');
+    if (!v) return;
+    const opts = v.opts.split(/\n/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+    if (opts.length < 2) { toast('Mindestens 2 Antworten'); return; }
+    await putItem({ id: rid('po'), type: 'poll', name: v.name.slice(0, 200), opts: opts.map((o) => o.slice(0, 80)).join('\n'), by: me.name, ts: Date.now() });
+  };
+  window.pollVote = async (pid, i) => {
+    if (!(await askName(false))) return;
+    const vid = 'pv_' + pid + '_' + me.uid;
+    if (items[vid] && items[vid].opt === i) return delItems([vid]);
+    await putItem({ id: vid, type: 'pollvote', target: pid, opt: i, author: me.name, uid: me.uid });
+  };
+
+  // ---------- Packliste pro Person ----------
+  function renderPack() {
+    const el = $('pack'); if (!el) return;
+    const crew = members(); const packs = list('pack').sort(byOrder);
+    const has = (p, m) => !!items['pk_' + p.id + '_' + m.id];
+    if (!crew.length) { el.innerHTML = '<div class="empty">Tragt zuerst im Budget-Tab die Crew ein, dann hakt jeder hier seine Sachen ab.</div>'; return; }
+    const head = `<tr><th></th>${crew.map((m) => { const n = packs.filter((p) => has(p, m)).length; return `<th><span>${esc(m.name)}</span><small>${n}/${packs.length}</small></th>`; }).join('')}<th></th></tr>`;
+    const rows = packs.map((p) => `<tr><td class="pt">${esc(p.text)}</td>${crew.map((m) => `<td><button class="pbox ${has(p, m) ? 'on' : ''}" onclick="packToggle('${p.id}','${m.id}')" aria-label="${esc(m.name)}: ${esc(p.text)}">${has(p, m) ? ic('check') : ''}</button></td>`).join('')}<td class="pa"><button class="iconbtn" onclick="editItem('pack','${p.id}')" aria-label="Bearbeiten">${ic('pencil')}</button><button class="iconbtn" onclick="deleteItem('${p.id}')" aria-label="Löschen">${ic('trash-2')}</button></td></tr>`).join('');
+    el.innerHTML = packs.length ? `<div class="packwrap"><table class="packtbl">${head}${rows}</table></div>` : '<div class="empty">Packliste ist leer.</div>';
+  }
+  window.packToggle = async (pid, mid) => {
+    const id = 'pk_' + pid + '_' + mid;
+    if (items[id]) return delItems([id]);
+    await putItem({ id, type: 'packmark', target: pid, member: mid });
+  };
+
   // ---------- Sicherung & Papierkorb ----------
-  const TYPE_DE = { stop: 'Stopp', food: 'Food-Spot', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht', check: 'Checkliste', comment: 'Kommentar', member: 'Crew', budget: 'Budget', info: 'Info', area: 'Viertel', cuisine: 'Küche', meet: 'Treffpunkt', photo: 'Foto', setting: 'Einstellung' };
+  const TYPE_DE = { stop: 'Stopp', food: 'Food-Spot', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht', check: 'Checkliste', comment: 'Kommentar', member: 'Crew', budget: 'Budget', info: 'Info', area: 'Viertel', cuisine: 'Küche', meet: 'Treffpunkt', photo: 'Foto', setting: 'Einstellung', poll: 'Abstimmung', pack: 'Packliste' };
   window.downloadBackup = () => {
     const data = { app: 'Amsterdam Crew-Guide', exported: new Date().toISOString(), items: Object.values(items) };
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
@@ -1465,7 +1590,7 @@
   function renderAll() {
     const drafts = {}; let focusId = null;
     document.querySelectorAll('.cform input[name=c]').forEach((i) => { const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (m && i.value) drafts[m[1]] = i.value; if (m && document.activeElement === i) focusId = m[1]; });
-    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum();
+    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum(); renderQuick(); renderPolls(); renderPack();
     document.querySelectorAll('.cform input[name=c]').forEach((i) => {
       const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (!m) return;
       if (drafts[m[1]]) i.value = drafts[m[1]];

@@ -307,7 +307,20 @@ const W = {
 const v8 = { patch: { fo_06: { web: 'https://spangmakandra.nl' }, fo_21: { web: 'https://vanstapele.com/en' } } };
 const v7 = { patch: Object.fromEntries(Object.entries(W).map(([id, web]) => [id, { web }])) };
 
+// Version 9: Notfall-Nummern (Stand 02.12.2026, eda.admin.ch / olvg.nl) und Packliste
+const PACK = ['ID oder Pass (gültig!)', 'Krankenkassenkarte', 'Bankkarte (viele Orte nehmen kein Bargeld)', 'Etwas Bargeld in €', 'Handy-Ladekabel', 'Powerbank', 'Reiseadapter (nur für 3-polige Schweizer Stecker)', 'Warme, wasserfeste Jacke', 'Bequeme Schuhe', 'Ohrstöpsel (Club & Zimmer)', 'Zahnbürste & Toilettensachen', 'Medikamente', 'Studentenausweis (Rabatte)'];
+const v9 = {
+  add: [
+    { id: 'in_05', type: 'info', name: 'Arzt abends, nachts & am Wochenende (Huisartsenpost West)', text: 'Für alles, was nicht lebensbedrohlich ist. Vorher anrufen, nicht einfach hingehen. Sitzt im Spital OLVG West, Jan Tooropstraat 164.', tel: '088 00 30 600', order: 1.5 },
+    { id: 'in_06', type: 'info', name: 'Spital OLVG West (Notaufnahme)', text: 'Jan Tooropstraat 164, 1061 AE Amsterdam. Nächstes grosses Spital zum Hotel (ca. 2 km). Bei Lebensgefahr immer 112.', tel: '020 510 89 11', order: 1.6 },
+    { id: 'in_07', type: 'info', name: 'Schweizer Botschaft Den Haag', text: 'Lange Voorhout 42, Den Haag. Pass verloren, Verhaftung, schwerer Unfall. Ausserhalb der Bürozeiten wird auf die EDA-Helpline umgeleitet.', tel: '+31 70 364 28 31', order: 2.5 },
+    { id: 'in_08', type: 'info', name: 'EDA-Helpline (24 h, aus dem Ausland)', text: 'Notfälle von Schweizer Bürgern im Ausland, rund um die Uhr.', tel: '+41 58 465 33 33', order: 2.6 },
+    { id: 'in_09', type: 'info', name: 'Karte sperren', text: 'Jede Bank hat eine eigene Sperrnummer, sie steht auf der Rückseite der Karte und in der Bank-App (dort kann man meist auch direkt sperren). Tipp: eure Nummer hier mit dem Stift eintragen.', tel: '', order: 2.7 },
+    ...PACK.map((t, i) => ({ id: 'pa_' + pad(i), type: 'pack', text: t, order: i + 1 }))
+  ]
+};
+
 // Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
 const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
 
-module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7, 8: v8 }, photoVersions);
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7, 8: v8, 9: v9 }, photoVersions);
