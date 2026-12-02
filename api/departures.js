@@ -45,16 +45,16 @@ async function index() {
   let osm = 0; let osmErr = '';
   // Quelle 2: Haltepunkte aus OpenStreetMap (ref:IFOPT NL:Q:<Code> = OVapi-TimingPointCode)
   try {
-    const q = '[out:json][timeout:50];nwr["ref:IFOPT"~"^NL:Q:"](52.27,4.72,52.44,5.08);out tags;';
+    const q = '[out:json][timeout:50];node["ref:IFOPT"](52.27,4.72,52.44,5.08);out tags;';
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
     const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', signal: ctrl.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' } });
     clearTimeout(t);
-    const j = await r.json(); osm = (j.elements || []).length;
+    const txt = await r.text(); if (txt[0] !== '{') throw new Error(txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)); const j = JSON.parse(txt); osm = (j.elements || []).length;
     for (const e of j.elements || []) {
       const tg = e.tags || {}; const name = (tg.name || '').replace(/^Amsterdam,\s*/, '').trim(); if (!name) continue;
       String(tg['ref:IFOPT']).split(';').forEach((x) => { const m = x.trim().match(/^NL:Q:(\d+)$/); if (m) add(name, 'tp', m[1]); });
     }
-  } catch (e) { osmErr = String(e.message || e).slice(0, 80); }
+  } catch (e) { osmErr = String(e.message || e).slice(0, 220); }
   // ohne OSM-Daten nur kurz cachen, damit der nächste Aufruf es nochmal versucht
   await redis([['SET', 'ams:ovidx7', JSON.stringify(idx), 'EX', String(osm ? 7 * 86400 : 600)]]);
   idx._osm = { n: osm, err: osmErr };
