@@ -21,7 +21,7 @@ const ALL_SEED = (() => {
 const KEY = 'ams:items';
 const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
 const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult', 'meet', 'loc', 'photo', 'poll', 'pollvote', 'pack', 'packmark'];
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult', 'meet', 'loc', 'photo', 'poll', 'pollvote', 'pack', 'packmark', 'voice'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;

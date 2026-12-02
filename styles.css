@@ -543,3 +543,24 @@ a.chip.star:hover { filter: brightness(.95); }
 .packtbl .pa { white-space: nowrap; }
 .pbox { width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--ink-3); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #fff; }
 .pbox.on { background: var(--ok); border-color: var(--ok); }
+
+/* Wetter-Knopf oben */
+.wxchip { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 700; font-size: 13px; white-space: nowrap; }
+.wxchip[aria-current="true"] { border-color: var(--red); color: var(--red); }
+.nav .tab[data-tab="wetter"] { display: none; }
+
+/* Album-Tab */
+.albumacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.recbox { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--paper); display: grid; gap: 10px; }
+.recbox audio, .voice audio { width: 100%; height: 40px; }
+.recrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rectime { font-family: Archivo, sans-serif; font-size: 26px; font-variant-numeric: tabular-nums; }
+.recdot { width: 12px; height: 12px; border-radius: 50%; background: var(--red); animation: recblink 1s infinite; }
+@keyframes recblink { 50% { opacity: .25; } }
+.timeline { display: grid; gap: 10px; }
+.tlday { font-family: Archivo, sans-serif; font-size: 15px; margin: 14px 0 2px; color: var(--ink-2); }
+.voice { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); display: grid; gap: 8px; }
+.vhead { display: flex; align-items: center; gap: 10px; }
+.vhead > .ic { color: var(--red); flex: none; }
+.vhead b { display: block; }
+@media (max-width: 440px) { .wxchip .lbl { display: none; } .wxchip { padding: 0 9px; } }

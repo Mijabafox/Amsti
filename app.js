@@ -310,7 +310,7 @@
   }
   async function deleteItem(id) {
     const it = items[id]; if (!it) return;
-    if (!window.confirm('«' + (it.name || it.text) + '» wirklich löschen?')) return;
+    if (!window.confirm('«' + (it.name || it.text || TYPE_DE[it.type] || 'Eintrag') + '» wirklich löschen?')) return;
     const related = Object.values(items).filter((x) => (x.type === 'comment' || x.type === 'vote' || x.type === 'pollvote' || x.type === 'packmark') && x.target === id).map((x) => x.id);
     await delItems([id, ...related]);
   }
@@ -355,8 +355,16 @@
   function wxDay(date) { if (!wx || !wx.daily) return null; const i = wx.daily.time.indexOf(date); if (i < 0) return null; const d = wx.daily; return { code: d.weather_code[i], max: Math.round(d.temperature_2m_max[i]), min: Math.round(d.temperature_2m_min[i]), rain: d.precipitation_probability_max[i], mm: d.precipitation_sum[i], wind: Math.round(d.wind_speed_10m_max[i]) }; }
   function wxHour(date, time) { if (!wx || !wx.hourly) return null; const h = String(time || '').slice(0, 2); const i = wx.hourly.time.indexOf(date + 'T' + h + ':00'); if (i < 0) return null; return { code: wx.hourly.weather_code[i], t: Math.round(wx.hourly.temperature_2m[i]), rain: wx.hourly.precipitation_probability[i] }; }
   function wxRainStart(date) { if (!wx || !wx.hourly) return ''; for (let h = 9; h <= 23; h++) { const i = wx.hourly.time.indexOf(date + 'T' + String(h).padStart(2, '0') + ':00'); if (i >= 0 && wx.hourly.precipitation_probability[i] >= 60) return 'Regen ab ca. ' + h + ' Uhr'; } return 'Tagsüber eher trocken'; }
+  function renderWxChip() {
+    const el = $('wx-chip'); if (!el) return;
+    const iso = new Date(amsNowMin() * 60000).toISOString();
+    const h = wxHour(iso.slice(0, 10), iso.slice(11, 13));
+    el.innerHTML = h ? `${ic(WX(h.code)[0])}<span>${h.t}°</span>` : `${ic('cloud-sun')}<span class="lbl">Wetter</span>`;
+    el.title = h ? 'Jetzt ' + h.t + '°, ' + WX(h.code)[1] + ' · Wetter öffnen' : 'Wetter';
+    el.setAttribute('aria-current', String(ui.tab === 'wetter'));
+  }
   function loadWeather() {
-    fetch('/api/weather?start=2026-12-04&end=2026-12-07').then((r) => r.json()).then((j) => { if (j && j.daily) { wx = j; store.set('ams_wx', j); renderDay(); renderWx(); } }).catch(() => {});
+    fetch('/api/weather?start=2026-12-04&end=2026-12-07').then((r) => r.json()).then((j) => { if (j && j.daily) { wx = j; store.set('ams_wx', j); renderDay(); renderWx(); renderWxChip(); } }).catch(() => {});
   }
 
   // ---------- Franken ----------
@@ -1477,7 +1485,7 @@
   };
 
   // ---------- Sicherung & Papierkorb ----------
-  const TYPE_DE = { stop: 'Stopp', food: 'Food-Spot', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht', check: 'Checkliste', comment: 'Kommentar', member: 'Crew', budget: 'Budget', info: 'Info', area: 'Viertel', cuisine: 'Küche', meet: 'Treffpunkt', photo: 'Foto', setting: 'Einstellung', poll: 'Abstimmung', pack: 'Packliste' };
+  const TYPE_DE = { stop: 'Stopp', food: 'Food-Spot', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht', check: 'Checkliste', comment: 'Kommentar', member: 'Crew', budget: 'Budget', info: 'Info', area: 'Viertel', cuisine: 'Küche', meet: 'Treffpunkt', photo: 'Foto', voice: 'Sprachnachricht', setting: 'Einstellung', poll: 'Abstimmung', pack: 'Packliste' };
   window.downloadBackup = () => {
     const data = { app: 'Amsterdam Crew-Guide', exported: new Date().toISOString(), items: Object.values(items) };
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
@@ -1528,7 +1536,7 @@
   window.disablePush = async () => { const sub = await pushSub(); if (sub) { await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'unsub', sub: sub.toJSON() }) }).catch(() => {}); await sub.unsubscribe().catch(() => {}); } toast('Erinnerungen aus'); renderPush(); };
 
   // ---------- Fotoalbum ----------
-  const photosOf = (id) => list('photo').filter((p) => p.target === id).sort((a, b) => a.ts - b.ts);
+  const photosOf = (id) => list('photo').filter((p) => p.target && p.target === id).sort((a, b) => a.ts - b.ts);
   const photoStrip = (it) => { const ps = photosOf(it.id); return ps.length ? `<div class="phstrip">${ps.map((p) => `<button onclick="openPhoto('${p.id}')" aria-label="Foto ansehen"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /></button>`).join('')}</div>` : ''; };
   function resizeTo(img, max, q) { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
   let photoTarget = null;
@@ -1536,40 +1544,127 @@
     if (!navigator.onLine) { toast('Fotos hochladen geht nur mit Internet'); return; }
     if (!(await askName(false))) return;
     if (!pin && !(await askPin())) return;
-    photoTarget = target; $('photo-in').value = ''; $('photo-in').click();
+    photoTarget = target || ''; $('photo-in').value = ''; $('photo-in').click();
   };
   $('photo-in').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0]; if (!f || !photoTarget) return;
-    toast('Foto wird verkleinert und hochgeladen …');
-    try {
-      const url = URL.createObjectURL(f); const img = new Image(); img.src = url; await img.decode();
-      let full = resizeTo(img, 1600, 0.72); if (full.length > 900000) full = resizeTo(img, 1200, 0.65);
-      const thumb = resizeTo(img, 420, 0.7); URL.revokeObjectURL(url);
-      const id = 'ph_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, full, thumb }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
-      await putItem({ id, type: 'photo', target: photoTarget, author: me.name, uid: me.uid, ts: Date.now() });
-      toast('Foto hochgeladen 📷');
-    } catch (err) { toast('Upload fehlgeschlagen: ' + err.message); }
+    const files = Array.from((e.target.files || [])).slice(0, 20); if (!files.length || photoTarget === null) return;
+    const target = photoTarget; photoTarget = null;
+    let ok = 0;
+    for (let i = 0; i < files.length; i++) {
+      toast(files.length > 1 ? `Foto ${i + 1} von ${files.length} wird hochgeladen …` : 'Foto wird verkleinert und hochgeladen …');
+      try {
+        const url = URL.createObjectURL(files[i]); const img = new Image(); img.src = url; await img.decode();
+        let full = resizeTo(img, 1600, 0.72); if (full.length > 900000) full = resizeTo(img, 1200, 0.65);
+        const thumb = resizeTo(img, 420, 0.7); URL.revokeObjectURL(url);
+        const id = 'ph_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, full, thumb }) });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+        const it = { id, type: 'photo', author: me.name, uid: me.uid, ts: Date.now() }; if (target) it.target = target;
+        await putItem(it); ok++;
+      } catch (err) { toast('Upload fehlgeschlagen: ' + err.message); }
+    }
+    if (ok) toast(ok === 1 ? 'Foto hochgeladen' : ok + ' Fotos hochgeladen');
   });
+  const fmtTs = (ts) => new Date(ts).toLocaleString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   window.openPhoto = (id) => {
-    const p = items[id]; if (!p) return; const t = items[p.target];
-    $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${esc(t ? t.name : '')} · von ${esc(p.author || 'Jemand')} · ${esc(new Date(p.ts).toLocaleString('de-CH', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</span><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg">${ic('download')}</a>${p.uid === me.uid ? `<button class="btn sm" onclick="$('lb').close();deleteItem('${id}')">${ic('trash-2')}</button>` : ''}<button class="btn sm" onclick="$('lb').close()">${ic('x')}</button></div>`;
+    const p = items[id]; if (!p) return; const t = p.target && items[p.target];
+    $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${t ? esc(t.name) + ' · ' : ''}von ${esc(p.author || 'Jemand')} · ${esc(fmtTs(p.ts))}</span><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg" aria-label="Herunterladen">${ic('download')}</a><button class="btn sm" onclick="$('lb').close();deleteItem('${id}')" aria-label="Löschen">${ic('trash-2')}</button><button class="btn sm" onclick="$('lb').close()" aria-label="Schliessen">${ic('x')}</button></div>`;
     $('lb').showModal();
   };
   window.$ = $;
+
+  // ---------- Sprachnachrichten ----------
+  const REC_MAX = 120;
+  const rec = { mr: null, chunks: [], start: 0, timer: null, blob: null, mime: '', dur: 0, url: '' };
+  const recMime = () => { if (!window.MediaRecorder) return ''; return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/aac'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || ''; };
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  function recDraw() {
+    const el = $('rec'); if (!el) return;
+    if (rec.mr && rec.mr.state === 'recording') {
+      const s = (Date.now() - rec.start) / 1000;
+      el.innerHTML = `<div class="recrow"><span class="recdot"></span><b class="rectime">${mmss(s)}</b><span class="muted small">von max. ${mmss(REC_MAX)}</span><span style="flex:1"></span><button class="btn red" onclick="recStop()">${ic('square')}Stopp</button></div><div class="bar"><i style="width:${Math.min(100, (s / REC_MAX) * 100)}%;background:var(--red)"></i></div>`;
+    } else if (rec.blob) {
+      el.innerHTML = `<div class="recrow"><b>Aufnahme (${mmss(rec.dur)})</b></div><audio controls src="${rec.url}" preload="metadata"></audio>
+        <label class="flabel" for="rec-title">Titel (optional)</label><input id="rec-title" class="search" maxlength="80" placeholder="z. B. «Grüsse vom Dam» oder «Lustigster Moment heute»" />
+        <div class="row" style="margin-top:10px"><button class="btn red" onclick="recSend()">${ic('send')}Senden</button><button class="btn" onclick="recDiscard()">${ic('trash-2')}Verwerfen</button></div>`;
+    } else {
+      el.innerHTML = `<div class="recrow"><span>Tippe auf Aufnehmen, sprich bis zu 2 Minuten, dann Stopp. Vor dem Senden kannst du es dir anhören.</span></div><div class="row"><button class="btn red" onclick="recStart()">${ic('mic')}Aufnehmen</button><button class="btn" onclick="recClose()">Abbrechen</button></div>`;
+    }
+  }
+  window.recOpen = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !recMime()) { toast('Dieser Browser kann keine Sprachnachrichten aufnehmen'); return; }
+    if (!(await askName(false))) return;
+    if (!pin && !(await askPin())) return;
+    $('rec').hidden = false; recDraw();
+  };
+  window.recClose = () => { recDiscard(); $('rec').hidden = true; };
+  window.recStart = async () => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { toast('Kein Zugriff aufs Mikrofon. Freigabe im Browser erlauben.'); return; }
+    const mime = recMime();
+    rec.chunks = []; rec.mime = mime.split(';')[0];
+    try { rec.mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }); } catch (e) { rec.mr = new MediaRecorder(stream); rec.mime = (rec.mr.mimeType || 'audio/webm').split(';')[0]; }
+    rec.mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
+    rec.mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop()); clearInterval(rec.timer);
+      rec.dur = Math.min(REC_MAX, Math.round((Date.now() - rec.start) / 1000));
+      rec.blob = new Blob(rec.chunks, { type: rec.mime }); if (rec.url) URL.revokeObjectURL(rec.url); rec.url = URL.createObjectURL(rec.blob);
+      recDraw();
+    };
+    rec.mr.start(1000); rec.start = Date.now();
+    rec.timer = setInterval(() => { if ((Date.now() - rec.start) / 1000 >= REC_MAX) recStop(); else recDraw(); }, 500);
+    recDraw();
+  };
+  window.recStop = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); };
+  window.recDiscard = () => { recStop(); clearInterval(rec.timer); if (rec.url) URL.revokeObjectURL(rec.url); rec.blob = null; rec.url = ''; rec.chunks = []; recDraw(); };
+  window.recSend = async () => {
+    if (!rec.blob) return;
+    if (!navigator.onLine) { toast('Senden geht nur mit Internet'); return; }
+    const title = (($('rec-title') || {}).value || '').trim().slice(0, 80);
+    toast('Sprachnachricht wird gesendet …');
+    try {
+      const audio = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(',')[1] || ''); fr.onerror = reject; fr.readAsDataURL(rec.blob); });
+      if (audio.length > 1500000) throw new Error('Aufnahme zu gross');
+      const id = 'vo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, audio, mime: rec.mime }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+      await putItem({ id, type: 'voice', name: title, dur: rec.dur, mime: rec.mime, author: me.name, uid: me.uid, ts: Date.now() });
+      recClose(); toast('Sprachnachricht gesendet');
+    } catch (err) { toast('Senden fehlgeschlagen: ' + err.message); }
+  };
+
+  // ---------- Album-Zeitleiste ----------
+  let tlFilter = 'all';
+  window.setTl = (f) => { tlFilter = f; renderAlbum(); };
   function renderAlbum() {
-    const el = $('album'); if (!el) return;
-    const ps = list('photo').sort((a, b) => a.ts - b.ts);
-    if (!ps.length) { el.innerHTML = '<div class="empty">Noch keine Fotos. Bei einem Stopp oder Spot auf «Foto» tippen.</div>'; return; }
-    const groups = {};
-    ps.forEach((p) => { const t = items[p.target]; const g = t && t.type === 'stop' ? DAYS[t.day].label + ', ' + DAYS[t.day].dn + '. Dezember' : 'Spots'; (groups[g] = groups[g] || []).push(p); });
-    const order = Object.values(DAYS).map((d) => d.label + ', ' + d.dn + '. Dezember').concat('Spots');
-    el.innerHTML = order.filter((g) => groups[g]).map((g) => `<h3 class="h3">${esc(g)} <span class="small muted">(${groups[g].length})</span></h3><div class="albumgrid">${groups[g].map((p) => `<button onclick="openPhoto('${p.id}')"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /><small>${esc((items[p.target] || {}).name || '')}</small></button>`).join('')}</div>`).join('');
+    const el = $('timeline'); if (!el) return;
+    const photos = list('photo'); const voices = list('voice');
+    $('tl-filter').innerHTML = [['all', 'Alles', photos.length + voices.length], ['photo', 'Fotos', photos.length], ['voice', 'Sprachnachrichten', voices.length]].map(([k, l, n]) => `<button class="fbtn" aria-pressed="${tlFilter === k}" onclick="setTl('${k}')">${l} <span class="muted">${n}</span></button>`).join('');
+    const all = (tlFilter === 'photo' ? photos : tlFilter === 'voice' ? voices : photos.concat(voices)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    if (!all.length) { el.innerHTML = `<div class="empty">${tlFilter === 'voice' ? 'Noch keine Sprachnachricht.' : 'Noch nichts im Album. Oben Fotos hinzufügen oder eine Sprachnachricht aufnehmen.'}</div>`; return; }
+    const dayOf = (ts) => new Date(ts).toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' });
+    let html = ''; let day = ''; let grid = [];
+    const flush = () => { if (grid.length) { html += `<div class="albumgrid">${grid.join('')}</div>`; grid = []; } };
+    all.forEach((it) => {
+      const d = dayOf(it.ts || 0);
+      if (d !== day) { flush(); day = d; html += `<h3 class="tlday">${esc(d)}</h3>`; }
+      if (it.type === 'photo') {
+        const t = it.target && items[it.target];
+        grid.push(`<button onclick="openPhoto('${it.id}')"><img src="/api/photo?id=${it.id}&s=t" alt="" loading="lazy" /><small>${esc(t ? t.name : it.author || '')}</small></button>`);
+      } else {
+        flush();
+        html += `<div class="voice"><div class="vhead">${ic('mic', 'ic')}<div><b>${esc(it.name || 'Sprachnachricht')}</b><span class="small muted">von ${esc(it.author || 'Jemand')} · ${esc(new Date(it.ts).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }))}${it.dur ? ' · ' + mmss(it.dur) : ''}</span></div><span style="flex:1"></span><a class="iconbtn" href="/api/photo?id=${it.id}" download="amsterdam-${it.id}" aria-label="Herunterladen">${ic('download')}</a><button class="iconbtn" onclick="deleteItem('${it.id}')" aria-label="Löschen">${ic('trash-2')}</button></div><audio controls preload="none" src="/api/photo?id=${it.id}"></audio></div>`;
+      }
+    });
+    flush();
+    // Laufende Wiedergabe nicht durch Neuzeichnen abbrechen
+    const playing = Array.from(el.querySelectorAll('audio')).some((a) => !a.paused);
+    if (!playing) el.innerHTML = html;
   }
 
   // ---------- Tabs ----------
-  const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'info'];
+  const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'album', 'info'];
   function switchTab(tab) {
     if (!TABS.includes(tab)) tab = 'plan';
     const changed = ui.tab !== tab; ui.tab = tab;
@@ -1583,6 +1678,7 @@
     initDepSearch(); depTimer(tab === 'oev');
     if (tab === 'info') { loadTrash(); renderPush(); }
     if (tab === 'wetter') setTimeout(renderWx, 40);
+    renderWxChip();
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }
   }
   window.switchTab = switchTab;
@@ -1590,7 +1686,7 @@
   function renderAll() {
     const drafts = {}; let focusId = null;
     document.querySelectorAll('.cform input[name=c]').forEach((i) => { const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (m && i.value) drafts[m[1]] = i.value; if (m && document.activeElement === i) focusId = m[1]; });
-    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum(); renderQuick(); renderPolls(); renderPack();
+    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum(); renderQuick(); renderPolls(); renderPack(); renderWxChip();
     document.querySelectorAll('.cform input[name=c]').forEach((i) => {
       const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (!m) return;
       if (drafts[m[1]]) i.value = drafts[m[1]];
