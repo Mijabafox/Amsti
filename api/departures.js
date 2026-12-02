@@ -48,6 +48,10 @@ async function index() {
 module.exports = async function handler(req, res) {
   const p = new URL(req.url, 'http://x').searchParams;
   try {
+    if (p.get('raw')) { // Diagnose: Rohdaten zu einem Namen (vorübergehend)
+      const all = await getJson('/stopareacode', 25000); const r = norm(p.get('raw'));
+      return send(res, Object.entries(all || {}).filter(([k, v]) => norm(JSON.stringify(v)).includes(r)).slice(0, 8), 60);
+    }
     const idx = await index();
     if (p.get('list')) {
       const s = norm(p.get('s'));
