@@ -1,5 +1,5 @@
 // Offline-Modus: App-Dateien, zuletzt geladene Daten, Bilder und Kartenkacheln werden zwischengespeichert.
-const V = 'amsti-v1';
+const V = 'amsti-v2';
 const SHELL = ['/', '/index.html', '/app.js', '/styles.css', '/manifest.webmanifest', '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css', '/vendor/MarkerCluster.Default.css', '/vendor/chart.umd.js', '/vendor/fonts/archivo.woff2', '/vendor/fonts/inter.woff2', '/images/hero.jpg', '/images/icon-192.png'];
 const DATA_FIRST = ['/api/state']; // immer frisch, offline letzter Stand
 const SWR = ['/api/places', '/api/weather', '/api/fx', '/api/gplace', '/api/route', '/api/preview'];
@@ -31,4 +31,15 @@ self.addEventListener('fetch', (e) => {
     return e.respondWith(staleWhileRevalidate(req, V + '-shell'));
   }
   if (/tile\.openstreetmap\.org$/.test(u.hostname)) return e.respondWith(staleWhileRevalidate(req, V + '-tiles', 1500));
+});
+
+// Push-Erinnerungen
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Amsterdam', body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Amsterdam Crew-Guide', { body: d.body || '', tag: d.tag || 'amsti', icon: '/images/icon-192.png', badge: '/images/icon-192.png', data: { url: d.url || '/#plan' }, renotify: true }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/#plan';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } } return self.clients.openWindow(url); }));
 });

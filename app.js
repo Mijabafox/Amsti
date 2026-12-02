@@ -68,6 +68,7 @@
       { k: 'desc', label: 'Beschreibung', type: 'textarea' },
       { k: 'q', label: 'Ort für die Karte (Name + Adresse)', req: true }, WEB, IMG
     ] },
+    meet: { title: 'Notfall-Treffpunkt', fields: [{ k: 'name', label: 'Wo trefft ihr euch?', req: true, hint: 'z. B. «Haupteingang Centraal Station» oder «Dam, beim Nationalmonument»' }, { k: 'time', label: 'Uhrzeit (optional)', type: 'time' }, { k: 'desc', label: 'Hinweis (optional)', hint: 'z. B. «Wer den Anschluss verliert, wartet dort max. 30 Min.»' }, { k: 'q', label: 'Ort für die Karte', req: true }] },
     area: { title: 'Viertel', fields: [{ k: 'name', label: 'Name des Viertels', req: true, hint: 'z. B. «Chinatown (Zeedijk)»' }] },
     cuisine: { title: 'Küche', fields: [{ k: 'name', label: 'Art des Essens', req: true, hint: 'z. B. «Pizza», «Sushi», «Vegan»' }] },
     check: { title: 'Checklisten-Punkt', fields: [{ k: 'text', label: 'Was ist zu tun?', req: true }] },
@@ -259,7 +260,7 @@
   async function delItems(ids) {
     const prev = ids.map((id) => items[id]).filter(Boolean);
     ids.forEach((id) => delete items[id]); renderAll();
-    const res = await send({ op: 'del', ids });
+    const res = await send({ op: 'del', ids, by: me.name });
     if (!res) { prev.forEach((i) => { items[i.id] = i; }); renderAll(); return false; }
     if (!res.queued) { lastJson = ''; load(); }
     return true;
@@ -493,6 +494,7 @@
       <button class="btn sm ${mine && mine.val > 0 ? 'on-ok' : ''}" onclick="vote('${it.id}',1)" aria-label="Dafür">${ic('thumbs-up')}${up.length}</button>
       <button class="btn sm ${mine && mine.val < 0 ? 'on-red' : ''}" onclick="vote('${it.id}',-1)" aria-label="Dagegen">${ic('thumbs-down')}${down.length}</button>
       <button class="btn sm ${ui.open.has(it.id) ? 'on-red' : ''}" onclick="toggleComments('${it.id}')" aria-label="Kommentare">${ic('message-circle')}${comments.length}</button>
+      <button class="btn sm" onclick="addPhoto('${it.id}')" aria-label="Foto hinzufügen">${ic('camera')}${photosOf(it.id).length || ''}</button>
       <span class="spacer"></span>
       <button class="iconbtn" onclick="editItem('${it.type}','${it.id}')" title="Bearbeiten" aria-label="Bearbeiten">${ic('pencil')}</button>
       <button class="iconbtn" onclick="deleteItem('${it.id}')" title="Löschen" aria-label="Löschen">${ic('trash-2')}</button>
@@ -642,6 +644,7 @@
             ${s.priceSrc ? `<div class="src">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
+            ${photoStrip(s)}
             ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
           </div>${photo(s, 'thumb') || `<div class="thumbw pvthumb" data-pv="thumb" data-gp="img" data-gp-kind="thumb" data-q="${esc(gq(s))}" ${geo(s)} data-url="${esc(siteOf(s))}"></div>`}</div>
           ${socialBar(s, 'plan')}
@@ -673,6 +676,7 @@
         ${s.priceSrc ? `<div class="src" style="margin:0">Preis-Quelle: ${esc(s.priceSrc)}</div>` : ''}
         ${s.desc ? `<p class="d">${esc(s.desc)}</p>` : '<p class="d"></p>'}
         ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
+        ${photoStrip(s)}
         ${socialBar(s, mapKey)}
       </div>
     </article>`;
@@ -886,6 +890,11 @@
       mk.on('click', () => { ui.sel[k] = p.it.id; showGoogle(k, p.it); showSel(k, p.it.id); });
       mk.addTo(M.layer); M.markers[p.it.id] = mk;
     });
+    if (k === 'plan') {
+      const meet = items['meet_' + ui.day];
+      if (meet && typeof meet.lat === 'number') L.marker([meet.lat, meet.lng], { icon: L.divIcon({ className: '', html: '<div class="meetpin">!</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 900 }).addTo(M.layer).bindPopup('<strong>Notfall-Treffpunkt</strong><br>' + esc(meet.name));
+      liveLocs().forEach((l) => L.marker([l.lat, l.lng], { icon: L.divIcon({ className: '', html: `<div class="perspin" style="${l.uid === me.uid ? 'background:#13804B' : ''}">${esc((l.name || '?').slice(0, 1).toUpperCase())}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }), zIndexOffset: 950 }).addTo(M.layer).bindPopup('<strong>' + esc(l.uid === me.uid ? 'Du' : l.name) + '</strong><br>' + esc(ago(l.ts))));
+    }
     if (k === 'plan' && pts.length > 1) L.polyline(pts.map((p) => [p.it.lat, p.it.lng]), { color: '#141414', weight: 3, opacity: 0.55, dashArray: '6 6' }).addTo(M.layer);
     const sig = k + ':' + pts.map((p) => p.it.id + p.it.lat + p.it.lng).join('|');
     if (sig !== M.sig) { M.sig = sig; if (pts.length) M.map.fitBounds(L.latLngBounds(pts.map((p) => [p.it.lat, p.it.lng])), { padding: [30, 30], maxZoom: 15 }); }
@@ -1262,6 +1271,177 @@
   window.wxSetDay = (k) => { wxUi.day = k; renderWx(); };
   window.wxSetHour = (h) => { wxUi.hour = h; renderWx(); };
 
+
+  // ---------- Abfahrten live (OVapi) ----------
+  const DEP_PRESETS = ['Transformatorweg', 'Isolatorweg', 'Centraal Station', 'Leidseplein', 'Buiksloterweg'];
+  const DEP_STYLE = { BUS: ['#6B6B6B', 'bus'], TRAM: ['#0063D3', 'tram-front'], METRO: ['#E30613', 'train-front-tunnel'], BOAT: ['#0090C8', 'ship'], TRAIN: ['#003082', 'train-front'] };
+  const dep = { name: store.get('ams_dep', 'Transformatorweg'), timer: null };
+  const localMin = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null; };
+  function renderDepStops() {
+    const names = DEP_PRESETS.includes(dep.name) ? DEP_PRESETS : DEP_PRESETS.concat(dep.name);
+    $('dep-stops').innerHTML = names.map((n) => `<button class="fbtn" aria-pressed="${n === dep.name}" onclick="setDep('${esc(n).replace(/'/g, '&#39;')}')">${esc(n === 'Transformatorweg' ? 'Transformatorweg (Hotel)' : n === 'Isolatorweg' ? 'Isolatorweg (Metro, Hotel)' : n)}</button>`).join('');
+  }
+  async function loadDeps() {
+    if (!$('dep-board')) return;
+    renderDepStops();
+    let d;
+    try { d = await (await fetch('/api/departures?q=' + enc(dep.name))).json(); } catch (e) { d = { error: 'Kein Netz' }; }
+    if (!d || d.error || !d.departures) { $('dep-board').innerHTML = `<div class="depempty">${esc(d && d.error ? d.error : 'Keine Daten')} – Live-Abfahrten gerade nicht verfügbar.</div>`; return; }
+    const now = amsNowMin();
+    $('dep-board').innerHTML = d.departures.length ? d.departures.map((x) => {
+      const st = DEP_STYLE[x.type] || DEP_STYLE.BUS; const e = localMin(x.exp); const pl = localMin(x.plan); const mins = e - now; const delay = e != null && pl != null ? e - pl : 0;
+      const when = mins <= 0 ? 'jetzt' : mins < 60 ? mins + ' Min.' : String(x.exp).slice(11, 16);
+      return `<div class="deprow ${x.cancel ? 'cancel' : ''}"><span class="ln" style="background:${st[0]}">${ic(st[1])}${esc(x.line)}</span><span class="to">${esc(x.to)}<small>${esc(String(x.plan).slice(11, 16))}${x.cancel ? ' · fällt aus' : x.live ? ' · live' : ''}</small></span><span class="mn">${esc(when)}${delay > 0 ? `<small>+${delay} Min.</small>` : ''}</span></div>`;
+    }).join('') : '<div class="depempty">Gerade keine Abfahrten.</div>';
+    $('dep-stand').textContent = esc(d.name) + ' · ' + new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  window.setDep = (n) => { dep.name = n; store.set('ams_dep', n); $('dep-q').value = ''; $('dep-l').hidden = true; loadDeps(); };
+  function depTimer(on) { clearInterval(dep.timer); dep.timer = on ? setInterval(() => { if (!document.hidden) loadDeps(); }, 30000) : null; if (on) loadDeps(); }
+  let depT = null;
+  function initDepSearch() {
+    const inp = $('dep-q'); if (!inp || inp.dataset.init) return; inp.dataset.init = '1';
+    inp.addEventListener('input', () => { clearTimeout(depT); depT = setTimeout(async () => {
+      const q = inp.value.trim(); if (q.length < 2) { $('dep-l').hidden = true; return; }
+      let r; try { r = await (await fetch('/api/departures?list=1&s=' + enc(q))).json(); } catch (e) { r = {}; }
+      $('dep-l').innerHTML = (r.names || []).map((n) => `<button type="button" onmousedown="event.preventDefault()" onclick="setDep('${esc(n).replace(/'/g, '&#39;')}')">${ic('bus')}<span><b>${esc(n)}</b></span></button>`).join('') || '<div class="small muted" style="padding:10px">Nichts gefunden</div>';
+      $('dep-l').hidden = false;
+    }, 250); });
+    inp.addEventListener('blur', () => setTimeout(() => { $('dep-l').hidden = true; }, 150));
+  }
+
+  // ---------- Crew: Treffpunkt & Standorte ----------
+  const share = { watch: null, last: null, sentAt: 0, until: store.get('ams_share_until', 0), my: null };
+  const distM = (a, b) => { const R = 6371000; const t = Math.PI / 180; const dLat = (b.lat - a.lat) * t; const dLng = (b.lng - a.lng) * t; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+  const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' Min.' : 'vor ' + Math.round(m / 60) + ' Std.'; };
+  const liveLocs = () => list('loc').filter((l) => l.until > Date.now() && typeof l.lat === 'number');
+  function renderCrew() {
+    const el = $('crewbox'); if (!el) return;
+    const d = DAYS[ui.day]; const meet = items['meet_' + ui.day];
+    const locs = liveLocs(); const mine = share.watch !== null;
+    let html = `<div class="crewrow">${ic('flag')}<b>Notfall-Treffpunkt ${esc(d.short)}:</b>${meet ? `<span>${esc(meet.name)}${meet.time ? ' · ' + esc(meet.time) + ' Uhr' : ''}${meet.desc ? ' · ' + esc(meet.desc) : ''}</span><a class="btn sm" target="_blank" rel="noopener" href="${esc(gDir('', meet.q || meet.name, 'walking'))}">${ic('navigation')}Hin</a>` : '<span class="muted">noch keiner – falls sich jemand verliert oder der Akku leer ist</span>'}<button class="btn sm" onclick="editMeet()">${ic('pencil')}${meet ? 'Ändern' : 'Festlegen'}</button></div>`;
+    html += `<div class="crewrow">${ic('users-round')}<b>Wo seid ihr?</b>${locs.length ? '' : '<span class="muted">Niemand teilt gerade seinen Standort.</span>'}<span style="flex:1"></span><button class="btn sm ${mine ? 'on-red' : ''}" onclick="${mine ? 'stopShare()' : 'startShare()'}">${ic('locate-fixed')}${mine ? 'Teilen beenden' : 'Meinen Standort teilen (3 Std.)'}</button></div>`;
+    html += locs.map((l) => `<div class="crewrow" style="padding-left:26px"><span class="locdot" style="${l.uid === me.uid ? 'background:#13804B' : ''}"></span><b>${esc(l.uid === me.uid ? 'Du' : l.name || 'Jemand')}</b><span class="muted small">${esc(ago(l.ts))}${share.my && l.uid !== me.uid ? ' · ' + (distM(share.my, l) < 1000 ? Math.round(distM(share.my, l) / 10) * 10 + ' m' : (distM(share.my, l) / 1000).toFixed(1).replace('.', ',') + ' km') + ' von dir' : ''} · bis ${new Date(l.until).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span><a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}">${ic('map')}Karte</a></div>`).join('');
+    el.innerHTML = html;
+  }
+  window.editMeet = () => editItem('meet', items['meet_' + ui.day] ? 'meet_' + ui.day : null, { id: 'meet_' + ui.day, day: ui.day });
+  async function sendLoc(pos) {
+    const p = { lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }; share.my = p;
+    if (share.last && distM(share.last, p) < 60 && Date.now() - share.sentAt < 120000) return;
+    share.last = p; share.sentAt = Date.now();
+    await putItem({ id: 'loc_' + me.uid, type: 'loc', name: me.name, uid: me.uid, lat: p.lat, lng: p.lng, acc: Math.round(pos.coords.accuracy || 0), ts: Date.now(), until: share.until });
+  }
+  function watchLoc() {
+    if (share.watch !== null || !navigator.geolocation) return;
+    share.watch = navigator.geolocation.watchPosition((pos) => { if (Date.now() > share.until) { stopShare(); return; } sendLoc(pos); }, () => { toast('Standort nicht verfügbar – Freigabe im Browser prüfen'); stopShare(true); }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+    renderCrew();
+  }
+  window.startShare = async () => {
+    if (!navigator.geolocation) { toast('Dieser Browser kann keinen Standort teilen'); return; }
+    if (!(await askName(false))) return;
+    if (!pin && !(await askPin())) return;
+    share.until = Date.now() + 3 * 3600000; store.set('ams_share_until', share.until);
+    toast('Standort wird 3 Std. mit der Crew geteilt'); watchLoc();
+  };
+  window.stopShare = (quiet) => {
+    if (share.watch !== null) navigator.geolocation.clearWatch(share.watch);
+    share.watch = null; share.until = 0; store.set('ams_share_until', 0);
+    if (items['loc_' + me.uid]) delItems(['loc_' + me.uid]);
+    if (!quiet) toast('Standort wird nicht mehr geteilt');
+    renderCrew();
+  };
+
+  // ---------- Sicherung & Papierkorb ----------
+  const TYPE_DE = { stop: 'Stopp', food: 'Food-Spot', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht', check: 'Checkliste', comment: 'Kommentar', member: 'Crew', budget: 'Budget', info: 'Info', area: 'Viertel', cuisine: 'Küche', meet: 'Treffpunkt', photo: 'Foto', setting: 'Einstellung' };
+  window.downloadBackup = () => {
+    const data = { app: 'Amsterdam Crew-Guide', exported: new Date().toISOString(), items: Object.values(items) };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = 'amsterdam-sicherung-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    toast('Sicherung mit ' + data.items.length + ' Einträgen gespeichert');
+  };
+  async function loadTrash() {
+    const el = $('trash'); if (!el) return; el.innerHTML = '<span class="small muted">Lade …</span>';
+    let d; try { d = await (await fetch('/api/state?trash=1', { cache: 'no-store' })).json(); } catch (e) { d = {}; }
+    const t = (d.trash || []).filter((x) => x.item && x.item.type !== 'loc');
+    el.innerHTML = t.length ? t.slice(0, 40).map((x) => `<div class="tr"><span><b>${esc(x.item.name || x.item.text || '(ohne Titel)')}</b><small>${esc(TYPE_DE[x.item.type] || x.item.type)} · gelöscht ${esc(new Date(x.at).toLocaleString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${x.by ? ' von ' + esc(x.by) : ''}</small></span><button class="btn sm" onclick="restoreItem('${esc(x.item.id)}')">${ic('history')}Zurückholen</button></div>`).join('') : '<span class="small muted">Papierkorb ist leer.</span>';
+  }
+  window.loadTrash = loadTrash;
+  window.restoreItem = async (id) => { const r = await send({ op: 'restore', ids: [id] }); if (r && !r.queued) { toast('Wiederhergestellt'); lastJson = ''; await load(); loadTrash(); } };
+
+  // ---------- Push-Erinnerungen ----------
+  const b64u = (s0) => { const p0 = '='.repeat((4 - (s0.length % 4)) % 4); const raw = atob((s0 + p0).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((c) => c.charCodeAt(0))); };
+  async function pushSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (e) { return null; } }
+  async function renderPush() {
+    const box = $('push-btns'); if (!box) return;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      box.innerHTML = ''; $('push-state').textContent = ios && !standalone ? 'Auf dem iPhone zuerst die Seite als App installieren (siehe unten), dann hier aktivieren.' : 'Dieser Browser unterstützt keine Mitteilungen.'; return;
+    }
+    const sub = await pushSub();
+    if (sub && Notification.permission === 'granted') {
+      box.innerHTML = `<button class="btn" onclick="testPush()">${ic('bell')}Test senden</button><button class="btn" onclick="disablePush()">${ic('bell-off')}Ausschalten</button>`;
+      $('push-state').textContent = 'Erinnerungen sind auf diesem Gerät aktiv ✓';
+    } else {
+      box.innerHTML = `<button class="btn red" onclick="enablePush()">${ic('bell')}Erinnerungen aktivieren</button>`;
+      $('push-state').textContent = Notification.permission === 'denied' ? 'Mitteilungen sind im Browser blockiert – in den Einstellungen der Seite erlauben.' : '';
+    }
+  }
+  window.enablePush = async () => {
+    try {
+      if (!(await askName(false))) return;
+      const perm = await Notification.requestPermission(); if (perm !== 'granted') { renderPush(); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await (await fetch('/api/push')).json();
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(publicKey) }));
+      const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'sub', sub: sub.toJSON(), name: me.name }) });
+      if (!r.ok) throw new Error('Server ' + r.status);
+      toast('Erinnerungen aktiviert'); renderPush();
+    } catch (e) { toast('Ging nicht: ' + e.message); renderPush(); }
+  };
+  window.testPush = async () => { const sub = await pushSub(); if (!sub) return renderPush(); const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'test', sub: sub.toJSON() }) }); toast(r.ok ? 'Test gesendet – kommt gleich' : 'Test fehlgeschlagen'); };
+  window.disablePush = async () => { const sub = await pushSub(); if (sub) { await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'unsub', sub: sub.toJSON() }) }).catch(() => {}); await sub.unsubscribe().catch(() => {}); } toast('Erinnerungen aus'); renderPush(); };
+
+  // ---------- Fotoalbum ----------
+  const photosOf = (id) => list('photo').filter((p) => p.target === id).sort((a, b) => a.ts - b.ts);
+  const photoStrip = (it) => { const ps = photosOf(it.id); return ps.length ? `<div class="phstrip">${ps.map((p) => `<button onclick="openPhoto('${p.id}')" aria-label="Foto ansehen"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /></button>`).join('')}</div>` : ''; };
+  function resizeTo(img, max, q) { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
+  let photoTarget = null;
+  window.addPhoto = async (target) => {
+    if (!navigator.onLine) { toast('Fotos hochladen geht nur mit Internet'); return; }
+    if (!(await askName(false))) return;
+    if (!pin && !(await askPin())) return;
+    photoTarget = target; $('photo-in').value = ''; $('photo-in').click();
+  };
+  $('photo-in').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f || !photoTarget) return;
+    toast('Foto wird verkleinert und hochgeladen …');
+    try {
+      const url = URL.createObjectURL(f); const img = new Image(); img.src = url; await img.decode();
+      let full = resizeTo(img, 1600, 0.72); if (full.length > 900000) full = resizeTo(img, 1200, 0.65);
+      const thumb = resizeTo(img, 420, 0.7); URL.revokeObjectURL(url);
+      const id = 'ph_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, full, thumb }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+      await putItem({ id, type: 'photo', target: photoTarget, author: me.name, uid: me.uid, ts: Date.now() });
+      toast('Foto hochgeladen 📷');
+    } catch (err) { toast('Upload fehlgeschlagen: ' + err.message); }
+  });
+  window.openPhoto = (id) => {
+    const p = items[id]; if (!p) return; const t = items[p.target];
+    $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${esc(t ? t.name : '')} · von ${esc(p.author || 'Jemand')} · ${esc(new Date(p.ts).toLocaleString('de-CH', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</span><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg">${ic('download')}</a>${p.uid === me.uid ? `<button class="btn sm" onclick="$('lb').close();deleteItem('${id}')">${ic('trash-2')}</button>` : ''}<button class="btn sm" onclick="$('lb').close()">${ic('x')}</button></div>`;
+    $('lb').showModal();
+  };
+  window.$ = $;
+  function renderAlbum() {
+    const el = $('album'); if (!el) return;
+    const ps = list('photo').sort((a, b) => a.ts - b.ts);
+    if (!ps.length) { el.innerHTML = '<div class="empty">Noch keine Fotos. Bei einem Stopp oder Spot auf «Foto» tippen.</div>'; return; }
+    const groups = {};
+    ps.forEach((p) => { const t = items[p.target]; const g = t && t.type === 'stop' ? DAYS[t.day].label + ', ' + DAYS[t.day].dn + '. Dezember' : 'Spots'; (groups[g] = groups[g] || []).push(p); });
+    const order = Object.values(DAYS).map((d) => d.label + ', ' + d.dn + '. Dezember').concat('Spots');
+    el.innerHTML = order.filter((g) => groups[g]).map((g) => `<h3 class="h3">${esc(g)} <span class="small muted">(${groups[g].length})</span></h3><div class="albumgrid">${groups[g].map((p) => `<button onclick="openPhoto('${p.id}')"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /><small>${esc((items[p.target] || {}).name || '')}</small></button>`).join('')}</div>`).join('');
+  }
+
   // ---------- Tabs ----------
   const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'info'];
   function switchTab(tab) {
@@ -1274,6 +1454,8 @@
     setTimeout(refreshMaps, 30);
     if (tab === 'food' || tab === 'night') initExplorer(tab);
     if (tab === 'oev') setTimeout(initOev, 40);
+    initDepSearch(); depTimer(tab === 'oev');
+    if (tab === 'info') { loadTrash(); renderPush(); }
     if (tab === 'wetter') setTimeout(renderWx, 40);
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }
   }
@@ -1282,7 +1464,7 @@
   function renderAll() {
     const drafts = {}; let focusId = null;
     document.querySelectorAll('.cform input[name=c]').forEach((i) => { const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (m && i.value) drafts[m[1]] = i.value; if (m && document.activeElement === i) focusId = m[1]; });
-    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos();
+    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum();
     document.querySelectorAll('.cform input[name=c]').forEach((i) => {
       const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (!m) return;
       if (drafts[m[1]]) i.value = drafts[m[1]];
@@ -1347,6 +1529,8 @@
   $('me-name').textContent = me.name || 'Name setzen';
   $('cur-btn').setAttribute('aria-pressed', String(showChf));
   loadWeather(); loadFx(); setInterval(loadWeather, 3 * 3600000);
+  if (share.until > Date.now()) setTimeout(watchLoc, 1500);
+  setInterval(() => { if (liveLocs().length) renderCrew(); }, 60000);
   $('wx-hour').addEventListener('input', (e) => wxSetHour(+e.target.value));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   window.addEventListener('online', () => { load(); flushQueue(); });

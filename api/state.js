@@ -21,7 +21,7 @@ const ALL_SEED = (() => {
 const KEY = 'ams:items';
 const SEEDKEY = 'ams:seeded'; // Version 1 (Altbestand), weitere Versionen: ams:seeded:<v>
 const seedKey = (v) => (String(v) === '1' ? SEEDKEY : SEEDKEY + ':' + v);
-const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult'];
+const TYPES = ['stop', 'food', 'shop', 'club', 'check', 'comment', 'vote', 'member', 'budget', 'setting', 'info', 'area', 'cuisine', 'adult', 'meet', 'loc', 'photo'];
 const ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -90,9 +90,39 @@ async function put(item) {
   await redis([['HSET', KEY, item.id, JSON.stringify(item)]]);
 }
 
-async function del(ids) {
-  if (USE_MEMORY) { ids.forEach((id) => delete mem.items[id]); return; }
-  await redis([['HDEL', KEY, ...ids]]);
+// Gelöschtes wandert 30 Tage in den Papierkorb (ausser Votes und Live-Standorte)
+const TRASH = 'ams:trash';
+const NO_TRASH = ['vote', 'loc'];
+async function del(ids, by) {
+  if (USE_MEMORY) {
+    mem.trash = mem.trash || {};
+    ids.forEach((id) => { const it = mem.items[id]; if (it && !NO_TRASH.includes(it.type)) mem.trash[id] = { item: it, at: Date.now(), by: by || '' }; delete mem.items[id]; });
+    return;
+  }
+  const [vals] = await redis([['HMGET', KEY, ...ids]]);
+  const cmds = [];
+  (vals || []).forEach((v, i) => {
+    if (!v) return; let it; try { it = JSON.parse(v); } catch (e) { return; }
+    if (NO_TRASH.includes(it.type)) return;
+    cmds.push(['HSET', TRASH, ids[i], JSON.stringify({ item: it, at: Date.now(), by: by || '' })]);
+  });
+  cmds.push(['HDEL', KEY, ...ids]);
+  await redis(cmds);
+}
+async function trashList() {
+  if (USE_MEMORY) return Object.values(mem.trash || {});
+  const [flat] = await redis([['HGETALL', TRASH]]);
+  const out = []; const old = []; const limit = Date.now() - 30 * 86400000;
+  for (let i = 0; i < (flat || []).length; i += 2) { try { const e = JSON.parse(flat[i + 1]); if (e.at < limit) old.push(flat[i]); else out.push(e); } catch (e) { /* kaputt */ } }
+  if (old.length) await redis([['HDEL', TRASH, ...old]]);
+  return out.sort((a, b) => b.at - a.at);
+}
+async function restore(ids) {
+  if (USE_MEMORY) { ids.forEach((id) => { const e = (mem.trash || {})[id]; if (e) { mem.items[id] = e.item; delete mem.trash[id]; } }); return; }
+  const [vals] = await redis([['HMGET', TRASH, ...ids]]);
+  const cmds = [];
+  (vals || []).forEach((v, i) => { if (!v) return; try { const e = JSON.parse(v); cmds.push(['HSET', KEY, ids[i], JSON.stringify(e.item)]); } catch (e) { /* kaputt */ } });
+  if (cmds.length) { cmds.push(['HDEL', TRASH, ...ids]); await redis(cmds); }
 }
 
 async function reset() {
@@ -141,6 +171,7 @@ module.exports = async function handler(req, res) {
   }
   try {
     if (req.method === 'GET') {
+      if (new URL(req.url, 'http://x').searchParams.get('trash')) return send(res, 200, { trash: await trashList() });
       const items = await getAll();
       return send(res, 200, { items, storage: USE_MEMORY ? 'memory' : 'redis', pinSet: !!process.env.CREW_PIN });
     }
@@ -160,7 +191,13 @@ module.exports = async function handler(req, res) {
     if (body.op === 'del') {
       const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).filter((id) => ID_RE.test(String(id || ''))).slice(0, 200);
       if (!ids.length) return send(res, 400, { error: 'Keine ID' });
-      await del(ids);
+      await del(ids, String(body.by || '').slice(0, 30));
+      return send(res, 200, { ok: true });
+    }
+    if (body.op === 'restore') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter((id) => ID_RE.test(String(id || ''))).slice(0, 200);
+      if (!ids.length) return send(res, 400, { error: 'Keine ID' });
+      await restore(ids);
       return send(res, 200, { ok: true });
     }
     if (body.op === 'reset') {
