@@ -1,7 +1,7 @@
 // Wird während des Trips alle 10 Minuten von GitHub Actions aufgerufen (.github/workflows/erinnerungen.yml).
 // Schickt eine Push-Erinnerung für jeden Stopp, der in den nächsten 50 Minuten beginnt (jeder Stopp nur einmal).
 const { redis, json } = require('./_redis.js');
-const { sendTo } = require('./push.js');
+const { sendTo } = require('./_push.js');
 const DAYS = { fri: '2026-12-04', sat: '2026-12-05', sun: '2026-12-06', mon: '2026-12-07' };
 
 module.exports = async function handler(req, res) {

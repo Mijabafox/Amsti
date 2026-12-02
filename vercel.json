@@ -9,11 +9,29 @@
     "api/img.js": {
       "maxDuration": 15
     },
-    "api/cron.js": {
-      "maxDuration": 30
-    },
     "api/departures.js": {
       "maxDuration": 30
+    },
+    "api/misc.js": {
+      "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/weather",
+      "destination": "/api/misc?fn=weather"
+    },
+    {
+      "source": "/api/fx",
+      "destination": "/api/misc?fn=fx"
+    },
+    {
+      "source": "/api/push",
+      "destination": "/api/misc?fn=push"
+    },
+    {
+      "source": "/api/cron",
+      "destination": "/api/misc?fn=cron"
+    }
+  ]
 }
