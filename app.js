@@ -1538,7 +1538,7 @@
   // ---------- Fotoalbum ----------
   const photosOf = (id) => list('photo').filter((p) => p.target && p.target === id).sort((a, b) => a.ts - b.ts);
   const photoStrip = (it) => { const ps = photosOf(it.id); return ps.length ? `<div class="phstrip">${ps.map((p) => `<button onclick="openPhoto('${p.id}')" aria-label="Foto ansehen"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /></button>`).join('')}</div>` : ''; };
-  function resizeTo(img, max, q) { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
+  function resizeTo(img, max, q) { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const out = c.toDataURL('image/jpeg', q); c.width = c.height = 0; if (out.length < 100) throw new Error('Bild zu gross für dieses Gerät'); return out; }
   let photoTarget = null;
   window.addPhoto = async (target) => {
     if (!navigator.onLine) { toast('Fotos hochladen geht nur mit Internet'); return; }
@@ -1549,21 +1549,25 @@
   $('photo-in').addEventListener('change', async (e) => {
     const files = Array.from((e.target.files || [])).slice(0, 20); if (!files.length || photoTarget === null) return;
     const target = photoTarget; photoTarget = null;
-    let ok = 0;
+    let ok = 0; let bad = 0;
     for (let i = 0; i < files.length; i++) {
+      let url = '';
       toast(files.length > 1 ? `Foto ${i + 1} von ${files.length} wird hochgeladen …` : 'Foto wird verkleinert und hochgeladen …');
       try {
-        const url = URL.createObjectURL(files[i]); const img = new Image(); img.src = url; await img.decode();
+        url = URL.createObjectURL(files[i]); const img = new Image(); img.src = url; await img.decode();
         let full = resizeTo(img, 1600, 0.72); if (full.length > 900000) full = resizeTo(img, 1200, 0.65);
-        const thumb = resizeTo(img, 420, 0.7); URL.revokeObjectURL(url);
+        const thumb = resizeTo(img, 420, 0.7);
         const id = 'ph_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, full, thumb }) });
         const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
         const it = { id, type: 'photo', author: me.name, uid: me.uid, ts: Date.now() }; if (target) it.target = target;
-        await putItem(it); ok++;
-      } catch (err) { toast('Upload fehlgeschlagen: ' + err.message); }
+        if (!(await putItem(it))) throw new Error('nicht gespeichert');
+        ok++;
+      } catch (err) { bad++; if (files.length === 1) toast('Upload fehlgeschlagen: ' + err.message); }
+      finally { if (url) URL.revokeObjectURL(url); }
     }
-    if (ok) toast(ok === 1 ? 'Foto hochgeladen' : ok + ' Fotos hochgeladen');
+    if (files.length > 1) toast(bad ? `${ok} von ${files.length} hochgeladen, ${bad} fehlgeschlagen` : ok + ' Fotos hochgeladen');
+    else if (ok) toast('Foto hochgeladen');
   });
   const fmtTs = (ts) => new Date(ts).toLocaleString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   window.openPhoto = (id) => {
@@ -1588,7 +1592,7 @@
         <label class="flabel" for="rec-title">Titel (optional)</label><input id="rec-title" class="search" maxlength="80" placeholder="z. B. «Grüsse vom Dam» oder «Lustigster Moment heute»" />
         <div class="row" style="margin-top:10px"><button class="btn red" onclick="recSend()">${ic('send')}Senden</button><button class="btn" onclick="recDiscard()">${ic('trash-2')}Verwerfen</button></div>`;
     } else {
-      el.innerHTML = `<div class="recrow"><span>Tippe auf Aufnehmen, sprich bis zu 2 Minuten, dann Stopp. Vor dem Senden kannst du es dir anhören.</span></div><div class="row"><button class="btn red" onclick="recStart()">${ic('mic')}Aufnehmen</button><button class="btn" onclick="recClose()">Abbrechen</button></div>`;
+      el.innerHTML = `<div class="recrow"><span>Tippe auf Aufnehmen, sprich bis zu 2 Minuten, dann Stopp. Vor dem Senden kannst du es dir anhören.</span></div><div class="row"><button class="btn red" onclick="recStart()" ${rec.starting ? 'disabled' : ''}>${ic('mic')}${rec.starting ? 'Mikrofon wird gestartet …' : 'Aufnehmen'}</button><button class="btn" onclick="recClose()">Abbrechen</button></div>`;
     }
   }
   window.recOpen = async () => {
@@ -1598,26 +1602,40 @@
     $('rec').hidden = false; recDraw();
   };
   window.recClose = () => { recDiscard(); $('rec').hidden = true; };
+  const REC_BYTES = 1080000; // ca. 1,44 MB Base64, knapp unter der Server-Grenze
   window.recStart = async () => {
+    if (rec.starting || (rec.mr && rec.mr.state === 'recording')) return;
+    rec.starting = true; recDraw();
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (e) { toast('Kein Zugriff aufs Mikrofon. Freigabe im Browser erlauben.'); return; }
+    catch (e) { rec.starting = false; recDraw(); toast('Kein Zugriff aufs Mikrofon. Freigabe im Browser erlauben.'); return; }
     const mime = recMime();
-    rec.chunks = []; rec.mime = mime.split(';')[0];
-    try { rec.mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }); } catch (e) { rec.mr = new MediaRecorder(stream); rec.mime = (rec.mr.mimeType || 'audio/webm').split(';')[0]; }
-    rec.mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
+    rec.chunks = []; rec.size = 0; rec.discarding = false; rec.mime = mime.split(';')[0];
+    try { rec.mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }); }
+    catch (e) {
+      try { rec.mr = new MediaRecorder(stream); rec.mime = ''; }
+      catch (e2) { stream.getTracks().forEach((t) => t.stop()); rec.starting = false; recDraw(); toast('Aufnahme startet nicht in diesem Browser'); return; }
+    }
+    rec.mr.ondataavailable = (ev) => {
+      if (!ev.data || !ev.data.size) return;
+      if (!rec.mime && ev.data.type) rec.mime = ev.data.type.split(';')[0];
+      rec.chunks.push(ev.data); rec.size += ev.data.size;
+      if (rec.size > REC_BYTES) { toast('Maximale Grösse erreicht, Aufnahme gestoppt'); recStop(); }
+    };
     rec.mr.onstop = () => {
       stream.getTracks().forEach((t) => t.stop()); clearInterval(rec.timer);
+      if (rec.discarding) { rec.discarding = false; rec.chunks = []; recDraw(); return; }
+      if (!rec.mime) rec.mime = ((rec.mr && rec.mr.mimeType) || 'audio/mp4').split(';')[0];
       rec.dur = Math.min(REC_MAX, Math.round((Date.now() - rec.start) / 1000));
       rec.blob = new Blob(rec.chunks, { type: rec.mime }); if (rec.url) URL.revokeObjectURL(rec.url); rec.url = URL.createObjectURL(rec.blob);
       recDraw();
     };
-    rec.mr.start(1000); rec.start = Date.now();
+    rec.mr.start(1000); rec.start = Date.now(); rec.starting = false;
     rec.timer = setInterval(() => { if ((Date.now() - rec.start) / 1000 >= REC_MAX) recStop(); else recDraw(); }, 500);
     recDraw();
   };
   window.recStop = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); };
-  window.recDiscard = () => { recStop(); clearInterval(rec.timer); if (rec.url) URL.revokeObjectURL(rec.url); rec.blob = null; rec.url = ''; rec.chunks = []; recDraw(); };
+  window.recDiscard = () => { if (rec.mr && rec.mr.state === 'recording') { rec.discarding = true; rec.mr.stop(); } clearInterval(rec.timer); if (rec.url) URL.revokeObjectURL(rec.url); rec.blob = null; rec.url = ''; rec.chunks = []; recDraw(); };
   window.recSend = async () => {
     if (!rec.blob) return;
     if (!navigator.onLine) { toast('Senden geht nur mit Internet'); return; }
@@ -1629,15 +1647,19 @@
       const id = 'vo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, audio, mime: rec.mime }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
-      await putItem({ id, type: 'voice', name: title, dur: rec.dur, mime: rec.mime, author: me.name, uid: me.uid, ts: Date.now() });
+      if (!(await putItem({ id, type: 'voice', name: title, dur: rec.dur, mime: rec.mime, author: me.name, uid: me.uid, ts: Date.now() }))) throw new Error('nicht gespeichert');
       recClose(); toast('Sprachnachricht gesendet');
     } catch (err) { toast('Senden fehlgeschlagen: ' + err.message); }
   };
 
   // ---------- Album-Zeitleiste ----------
+  // Nach dem Abspielen verpasste Änderungen nachholen
+  document.addEventListener('ended', (e) => { if (e.target.tagName === 'AUDIO' && tlPending) renderAlbum(); }, true);
+  document.addEventListener('pause', (e) => { if (e.target.tagName === 'AUDIO' && tlPending) setTimeout(() => { if (tlPending) renderAlbum(); }, 1500); }, true);
   let tlFilter = 'all';
-  window.setTl = (f) => { tlFilter = f; renderAlbum(); };
-  function renderAlbum() {
+  window.setTl = (f) => { tlFilter = f; renderAlbum(true); };
+  let tlPending = false;
+  function renderAlbum(force) {
     const el = $('timeline'); if (!el) return;
     const photos = list('photo'); const voices = list('voice');
     $('tl-filter').innerHTML = [['all', 'Alles', photos.length + voices.length], ['photo', 'Fotos', photos.length], ['voice', 'Sprachnachrichten', voices.length]].map(([k, l, n]) => `<button class="fbtn" aria-pressed="${tlFilter === k}" onclick="setTl('${k}')">${l} <span class="muted">${n}</span></button>`).join('');
@@ -1660,7 +1682,8 @@
     flush();
     // Laufende Wiedergabe nicht durch Neuzeichnen abbrechen
     const playing = Array.from(el.querySelectorAll('audio')).some((a) => !a.paused);
-    if (!playing) el.innerHTML = html;
+    if (playing && !force) { tlPending = true; return; }
+    tlPending = false; el.innerHTML = html;
   }
 
   // ---------- Tabs ----------

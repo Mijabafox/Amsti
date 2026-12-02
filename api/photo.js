@@ -30,8 +30,9 @@ async function getVoice(req, res, id) {
   res.setHeader('Accept-Ranges', 'bytes');
   const head = req.method === 'HEAD';
   const range = String(req.headers.range || '').trim();
-  if (range) {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+  // Unbekannte oder mehrfache Bereiche ignorieren und ganze Datei schicken (erlaubt laut HTTP)
+  const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
+  if (m) {
     let start = NaN; let end = NaN;
     if (m && (m[1] !== '' || m[2] !== '')) {
       if (m[1] === '') { const n = parseInt(m[2], 10); start = Math.max(0, size - n); end = size - 1; if (n === 0) start = NaN; }
