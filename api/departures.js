@@ -32,7 +32,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 // viele GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
 const inBox = (lat, lng) => lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx6']]);
+  const c = await redis([['GET', 'ams:ovidx7']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const idx = {};
   const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
@@ -42,19 +42,22 @@ async function index() {
     if (!inBox(parseFloat(v.Latitude), parseFloat(v.Longitude)) && !/amsterdam/i.test(v.TimingPointTown || '')) continue;
     add(v.TimingPointName, 'sa', code);
   }
+  let osm = 0; let osmErr = '';
   // Quelle 2: Haltepunkte aus OpenStreetMap (ref:IFOPT NL:Q:<Code> = OVapi-TimingPointCode)
   try {
     const q = '[out:json][timeout:50];nwr["ref:IFOPT"~"^NL:Q:"](52.27,4.72,52.44,5.08);out tags;';
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
     const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', signal: ctrl.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' } });
     clearTimeout(t);
-    const j = await r.json();
+    const j = await r.json(); osm = (j.elements || []).length;
     for (const e of j.elements || []) {
       const tg = e.tags || {}; const name = (tg.name || '').replace(/^Amsterdam,\s*/, '').trim(); if (!name) continue;
       String(tg['ref:IFOPT']).split(';').forEach((x) => { const m = x.trim().match(/^NL:Q:(\d+)$/); if (m) add(name, 'tp', m[1]); });
     }
-  } catch (e) { /* ohne OSM-Halte weiter */ }
-  await redis([['SET', 'ams:ovidx6', JSON.stringify(idx), 'EX', String(7 * 86400)]]);
+  } catch (e) { osmErr = String(e.message || e).slice(0, 80); }
+  // ohne OSM-Daten nur kurz cachen, damit der nächste Aufruf es nochmal versucht
+  await redis([['SET', 'ams:ovidx7', JSON.stringify(idx), 'EX', String(osm ? 7 * 86400 : 600)]]);
+  idx._osm = { n: osm, err: osmErr };
   return idx;
 }
 
@@ -64,13 +67,13 @@ module.exports = async function handler(req, res) {
     const idx = await index();
     if (p.get('list')) {
       const s = norm(p.get('s'));
-      const names = Object.keys(idx).filter((n) => !s || norm(n).includes(s)).sort((a, b) => (norm(a).startsWith(s) ? 0 : 1) - (norm(b).startsWith(s) ? 0 : 1) || a.localeCompare(b)).slice(0, 15);
-      return send(res, { names }, 86400);
+      const names = Object.keys(idx).filter((n) => n !== '_osm' && (!s || norm(n).includes(s))).sort((a, b) => (norm(a).startsWith(s) ? 0 : 1) - (norm(b).startsWith(s) ? 0 : 1) || a.localeCompare(b)).slice(0, 15);
+      return send(res, idx._osm ? { names, osm: idx._osm } : { names }, idx._osm ? 5 : 86400);
     }
     const q = String(p.get('q') || '').slice(0, 80);
     const nq = norm(q);
     const bare = (n) => norm(n).replace(/^amsterdam /, '');
-    const keys = Object.keys(idx);
+    const keys = Object.keys(idx).filter((n) => n !== '_osm');
     const name = keys.find((n) => norm(n) === nq) || keys.find((n) => bare(n) === nq) || keys.find((n) => bare(n).startsWith(nq)) || keys.find((n) => norm(n).includes(nq));
     if (!name) return send(res, { error: 'Haltestelle nicht gefunden', q }, 300);
     const ent = idx[name];
