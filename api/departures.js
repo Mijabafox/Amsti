@@ -32,7 +32,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 // viele GVB-Halte (Isolatorweg, Transformatorweg …) nicht als Haltestellenbereich führt.
 const inBox = (lat, lng) => lat > 52.27 && lat < 52.44 && lng > 4.72 && lng < 5.08;
 async function index() {
-  const c = await redis([['GET', 'ams:ovidx8']]);
+  const c = await redis([['GET', 'ams:ovidx9']]);
   if (c && c[0]) return JSON.parse(c[0]);
   const idx = {};
   const add = (name, kind, code) => { const e = (idx[name] = idx[name] || { sa: [], tp: [] }); if (!e[kind].includes(code)) e[kind].push(code); };
@@ -44,19 +44,31 @@ async function index() {
   }
   let osm = 0; let osmErr = '';
   // Quelle 2: Haltepunkte aus OpenStreetMap (ref:IFOPT NL:Q:<Code> = OVapi-TimingPointCode)
+  const tile = async (s0, w0, n0, e0) => {
+    const q = '[out:json][timeout:25];node["ref:IFOPT"](' + [s0, w0, n0, e0].join(',') + ');out tags;';
+    for (let k = 0; k < 2; k++) {
+      try {
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 28000);
+        const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', signal: ctrl.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' } });
+        clearTimeout(t);
+        const txt = await r.text(); if (txt[0] !== '{') throw new Error(txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120));
+        return JSON.parse(txt).elements || [];
+      } catch (e) { osmErr = String(e.message || e).slice(0, 160); }
+    }
+    return [];
+  };
   try {
-    const q = '[out:json][timeout:50];node["ref:IFOPT"](52.27,4.72,52.44,5.08);out tags;';
-    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
-    const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', signal: ctrl.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' } });
-    clearTimeout(t);
-    const txt = await r.text(); if (txt[0] !== '{') throw new Error(txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)); const j = JSON.parse(txt); osm = (j.elements || []).length;
-    for (const e of j.elements || []) {
+    const T = [];
+    const la = [52.27, 52.33, 52.385, 52.44]; const lo = [4.72, 4.84, 4.95, 5.08];
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) T.push(tile(la[i], lo[k], la[i + 1], lo[k + 1]));
+    const els = [].concat(...(await Promise.all(T))); osm = els.length;
+    for (const e of els) {
       const tg = e.tags || {}; const name = (tg.name || '').replace(/^Amsterdam,\s*/, '').trim(); if (!name) continue;
       String(tg['ref:IFOPT']).split(';').forEach((x) => { const m = x.trim().match(/^NL:Q:(\d+)$/); if (m) add(name, 'tp', m[1]); });
     }
   } catch (e) { osmErr = String(e.message || e).slice(0, 220); }
   // ohne OSM-Daten nur kurz cachen, damit der nächste Aufruf es nochmal versucht
-  await redis([['SET', 'ams:ovidx8', JSON.stringify(idx), 'EX', String(osm ? 7 * 86400 : 600)]]);
+  await redis([['SET', 'ams:ovidx9', JSON.stringify(idx), 'EX', String(osm ? 7 * 86400 : 600)]]);
   idx._osm = { n: osm, err: osmErr };
   return idx;
 }
