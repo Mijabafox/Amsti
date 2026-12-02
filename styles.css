@@ -405,3 +405,17 @@ a.chip.star:hover { filter: brightness(.95); }
 .stpin { width: 22px; height: 22px; border-radius: 6px; background: #1D4E89; color: #fff; display: flex; align-items: center; justify-content: center; font: 800 11px/1 Inter, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .abpin { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font: 900 14px/1 Inter, sans-serif; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .oevpop button { display: inline-block; margin: 6px 4px 0 0; padding: 4px 8px; border-radius: 8px; border: 1px solid #ccc; font-weight: 700; font-size: 12px; background: #fff; cursor: pointer; }
+
+/* ÖV: Suchfelder mit Vorschlägen, alle Haltestellen */
+.ac { position: relative; min-width: 0; }
+.ac input { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 16px; background: var(--paper); }
+.ac input:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+.acl { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1200; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); max-height: 320px; overflow-y: auto; padding: 4px; }
+.acl button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; }
+.acl button:hover, .acl button:focus { background: var(--paper-2); }
+.acl button span { display: grid; min-width: 0; }
+.acl button b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acl button small { font-size: 12px; color: var(--ink-3); }
+.stdot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+#map-oev .marker-cluster-small, #map-oev .marker-cluster-medium, #map-oev .marker-cluster-large { background-color: rgba(29,78,137,.25) !important; }
+#map-oev .marker-cluster-small div, #map-oev .marker-cluster-medium div, #map-oev .marker-cluster-large div { background-color: rgba(29,78,137,.9) !important; }

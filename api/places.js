@@ -22,7 +22,7 @@ const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'htt
 
 // Amsterdam in Kacheln (Süd, West, Nord, Ost), damit jede Abfrage schnell bleibt.
 const BOX = [52.278, 4.728, 52.431, 5.079];
-const TILES = { food: 9, night: 1 };
+const TILES = { food: 9, night: 1, transit: 1 };
 function tileBox(group, i) {
   const n = Math.sqrt(TILES[group]); const r = Math.floor(i / n); const c = i % n;
   const dl = (BOX[2] - BOX[0]) / n; const dg = (BOX[3] - BOX[1]) / n;
@@ -36,8 +36,36 @@ const FILTERS = {
     'nwr(area.d)["shop"~"^(erotic|cannabis|smartshop|headshop)$"]["name"];',
     'nwr(area.d)["amenity"="cafe"]["cannabis"]["name"];',
     'nwr(area.d)["amenity"~"^(cafe|bar)$"]["name"~"[Cc]offee ?shop"];'
+  ].join(''),
+  // Alle ÖV-Haltestellen: Zug, Metro, Tram, Bus, Fähre
+  transit: [
+    'nwr(area.d)["railway"~"^(station|halt)$"]["name"];',
+    'node(area.d)["railway"="tram_stop"]["name"];',
+    'node(area.d)["highway"="bus_stop"]["name"];',
+    'nwr(area.d)["amenity"="ferry_terminal"]["name"];'
   ].join('')
 };
+function transitKind(t) {
+  if (t.amenity === 'ferry_terminal') return 'ferry';
+  if (t.railway === 'tram_stop') return 'tram';
+  if (t.highway === 'bus_stop') return 'bus';
+  if (t.station === 'subway' || t.subway === 'yes' || t.station === 'light_rail') return 'metro';
+  return 'train';
+}
+function compactTransit(elements) {
+  // Gleiche Haltestelle in beiden Richtungen nur einmal (gleicher Name + Art, nahe beieinander)
+  const groups = new Map();
+  for (const e of elements) {
+    const t = e.tags || {}; const lat = e.lat != null ? e.lat : e.center && e.center.lat; const lon = e.lon != null ? e.lon : e.center && e.center.lon;
+    if (!t.name || lat == null) continue;
+    const kind = transitKind(t); const key = kind + '|' + String(t.name).toLowerCase();
+    const g = groups.get(key);
+    if (g && Math.abs(g.lat - lat) < 0.004 && Math.abs(g.lon - lon) < 0.006) { g.n++; g.lat += (lat - g.lat) / g.n; g.lon += (lon - g.lon) / g.n; continue; }
+    groups.set(g ? key + '|' + lat.toFixed(3) : key, { name: String(t.name).slice(0, 80), kind, lat, lon, n: 1 });
+  }
+  const items = [...groups.values()].map((g) => [g.name, g.kind, '', Math.round(g.lat * 1e5) / 1e5, Math.round(g.lon * 1e5) / 1e5, '', '', '', districtOf('', g.lat, g.lon)]);
+  return { districts: DISTRICTS, items };
+}
 
 function query(group, tile) {
   // Rechteck um Amsterdam (schneller als die Stadtgrenze); Nachbarorte fliegen über die PLZ raus.
@@ -115,7 +143,8 @@ module.exports = async function handler(req, res) {
       const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query(group, tile)), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'amsti-crew-guide/1.0' }, signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) { lastErr = url.split('/')[2] + ' ' + r.status; if (r.status === 429 || r.status === 504) await new Promise((ok) => setTimeout(ok, 2500 + k * 1500)); continue; }
-      const data = compact((await r.json()).elements || []);
+      const els = (await r.json()).elements || [];
+      const data = group === 'transit' ? compactTransit(els) : compact(els);
       const body = JSON.stringify(Object.assign({ group, tile, tiles: TILES[group], fetched: new Date().toISOString() }, data));
       await redis([['SET', key, body, 'EX', '86400'], ['SET', key + ':stale', body]]);
       return sendJson(res, body, true);

@@ -196,10 +196,10 @@
       <p class="lead">Von Station zu Station, zwischen euren Spots oder ab eurem Standort. Auf der Karte einen Pin antippen oder irgendwo hintippen, um Start und Ziel zu setzen.</p>
       <div class="oevgrid">
         <form class="panel oevform" id="oev-form" onsubmit="event.preventDefault();oevSearch()">
-          <label class="oevrow"><span class="oevab a">A</span><span class="oevlab">Von</span><select id="oev-from" aria-label="Start"></select></label>
+          <div class="oevrow"><span class="oevab a">A</span><span class="oevlab">Von</span><div class="ac"><input id="oev-from" type="search" autocomplete="off" placeholder="Station, Haltestelle oder Spot …" aria-label="Start" /><div class="acl" id="oev-from-l" hidden></div></div></div>
           <div class="row" style="gap:6px;margin:-2px 0 4px 34px"><button type="button" class="btn sm" onclick="oevPick('from')"><svg class="ic ic-s"><use href="#i-map-pin"/></svg>Auf Karte wählen</button><button type="button" class="btn sm" onclick="oevLocate()"><svg class="ic ic-s"><use href="#i-navigation"/></svg>Mein Standort</button></div>
           <button type="button" class="oevswap" onclick="oevSwap()" aria-label="Start und Ziel tauschen">⇅</button>
-          <label class="oevrow"><span class="oevab b">B</span><span class="oevlab">Nach</span><select id="oev-to" aria-label="Ziel"></select></label>
+          <div class="oevrow"><span class="oevab b">B</span><span class="oevlab">Nach</span><div class="ac"><input id="oev-to" type="search" autocomplete="off" placeholder="Station, Haltestelle oder Spot …" aria-label="Ziel" /><div class="acl" id="oev-to-l" hidden></div></div></div>
           <div class="row" style="gap:6px;margin:-2px 0 8px 34px"><button type="button" class="btn sm" onclick="oevPick('to')"><svg class="ic ic-s"><use href="#i-map-pin"/></svg>Auf Karte wählen</button></div>
           <div class="oevtime">
             <select id="oev-day" aria-label="Tag"></select>
@@ -208,6 +208,7 @@
           </div>
           <button class="btn red" style="width:100%;margin-top:10px"><svg class="ic"><use href="#i-route"/></svg>Verbindung suchen</button>
           <p class="small muted" id="oev-hint" style="margin:8px 0 0"></p>
+          <p class="small muted" id="oev-count" style="margin:2px 0 0">Haltestellen werden geladen …</p>
         </form>
         <div class="mapbox" id="map-oev" style="height:460px"></div>
       </div>

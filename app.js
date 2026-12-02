@@ -988,86 +988,106 @@
 
 
   // ---------- ÖV-Reiter: Verbindung suchen ----------
-  const STATIONS = [['Amsterdam Centraal', 52.3791, 4.9003], ['Station Sloterdijk', 52.3889, 4.8378], ['Metro Isolatorweg', 52.3884, 4.8459], ['Dam', 52.3731, 4.8926], ['Nieuwmarkt (Metro)', 52.3723, 4.9006], ['Leidseplein', 52.3641, 4.8828], ['Rembrandtplein', 52.3663, 4.8968], ['Museumplein', 52.3584, 4.8811], ['De Pijp (Metro)', 52.3545, 4.8920], ['Fähre Buiksloterweg (Noord)', 52.3836, 4.9017], ['Fähre NDSM-Werf', 52.4005, 4.8930], ['Westerpark', 52.3864, 4.8808], ['Station Amsterdam Zuid', 52.3389, 4.8730], ['Schiphol Airport', 52.3090, 4.7622]];
-  const oev = { by: 'depart', pick: null, map: null, layer: null, ab: null, custom: {}, routes: [], sel: 0 };
-  const TYPE_LABEL = { stop: 'Tagesplan', food: 'Essen', shop: 'Coffeeshops', club: 'Clubs', adult: 'Rotlicht & Erotik' };
+  const STATIONS = [['Amsterdam Centraal', 52.3791, 4.9003, 'train'], ['Station Sloterdijk', 52.3889, 4.8378, 'train'], ['Isolatorweg', 52.3884, 4.8459, 'metro'], ['Dam', 52.3731, 4.8926, 'tram'], ['Nieuwmarkt', 52.3723, 4.9006, 'metro'], ['Leidseplein', 52.3641, 4.8828, 'tram'], ['Rembrandtplein', 52.3663, 4.8968, 'tram'], ['Museumplein', 52.3584, 4.8811, 'tram'], ['De Pijp', 52.3545, 4.8920, 'metro'], ['Buiksloterweg', 52.3836, 4.9017, 'ferry'], ['NDSM-werf', 52.4005, 4.8930, 'ferry'], ['Amsterdam Zuid', 52.3389, 4.8730, 'train'], ['Schiphol Airport', 52.3090, 4.7622, 'train']];
+  const TKIND = { train: ['Zug', 'train-front', '#003082'], metro: ['Metro', 'train-front-tunnel', '#E30613'], tram: ['Tram', 'tram-front', '#0063D3'], bus: ['Bus', 'bus', '#6B6B6B'], ferry: ['Fähre', 'ship', '#0090C8'] };
+  const TKIND_RANK = { train: 1, metro: 2, ferry: 3, tram: 4, bus: 5 };
+  const oev = { by: 'depart', pick: null, map: null, layer: null, ab: null, pins: null, stopLayer: null, val: { from: null, to: null }, routes: [], sel: 0, stops: null, reg: new Map() };
+  const TYPE_LABEL = { stop: 'Tagesplan', food: 'Essen', shop: 'Coffeeshop', club: 'Club', adult: 'Rotlicht & Erotik' };
   function oevPlaces() {
-    const out = [['h', 'Hotel: ibis City West', HOTEL.lat, HOTEL.lng, 'Basis']];
-    STATIONS.forEach((st, i) => out.push(['st:' + i, st[0], st[1], st[2], 'ÖV-Stationen']));
-    ['stop', 'food', 'club', 'shop', 'adult'].forEach((t) => list(t).sort(t === 'stop' ? (a, b) => (stopMin(a) || 0) - (stopMin(b) || 0) : byName).forEach((it) => {
+    const out = [{ id: 'h', name: 'Hotel ibis City West', sub: 'Euer Hotel', lat: HOTEL.lat, lng: HOTEL.lng, kind: 'hotel', rank: 0 }];
+    ['stop', 'food', 'club', 'shop', 'adult'].forEach((t) => list(t).forEach((it) => {
       const c = coordOf(it); if (!c) return;
-      out.push(['it:' + it.id, (t === 'stop' ? DAYS[it.day].short + ' ' + it.time + ' · ' : '') + it.name, c.lat, c.lng, TYPE_LABEL[t]]);
+      out.push({ id: 'it:' + it.id, name: it.name, sub: TYPE_LABEL[t] + (t === 'stop' ? ' · ' + DAYS[it.day].short + ' ' + it.time : ''), lat: c.lat, lng: c.lng, kind: 'spot', rank: 3.5 });
     }));
+    const st = oev.stops || STATIONS.map((x) => [x[0], x[3], '', x[1], x[2]]);
+    st.forEach((x, i) => out.push({ id: 'st:' + i, name: x[0], sub: (TKIND[x[1]] || ['Halt'])[0], lat: x[3], lng: x[4], kind: x[1], rank: TKIND_RANK[x[1]] || 6 }));
+    oev.reg = new Map(out.map((p) => [p.id, p]));
     return out;
   }
-  function placeOf(v) {
-    if (!v) return null;
-    if (v.startsWith('pt:')) return oev.custom[v.slice(3)] || null;
-    const p = oevPlaces().find((x) => x[0] === v); return p ? { name: p[1].replace(/^\w\w \d\d:\d\d · /, ''), lat: p[2], lng: p[3] } : null;
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function oevFind(q) {
+    const nq = norm(q); const words = nq.split(' ').filter(Boolean);
+    const all = [...oev.reg.values()].filter((p) => !p.id.startsWith('pt:'));
+    if (!words.length) return all.filter((p) => p.rank <= 2).sort((a, b) => a.rank - b.rank).slice(0, 10);
+    return all.map((p) => {
+      const n = norm(p.name + ' ' + p.sub); if (!words.every((w) => n.includes(w))) return null;
+      const nn = norm(p.name); const score = (nn === nq ? 0 : nn.startsWith(nq) ? 1 : nn.split(' ').some((x) => x.startsWith(words[0])) ? 2 : 3) * 10 + p.rank;
+      return [score, p];
+    }).filter(Boolean).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'de')).slice(0, 12).map((x) => x[1]);
   }
-  function oevFillSelects() {
-    const places = oevPlaces(); const groups = {};
-    places.forEach((p) => { (groups[p[4]] = groups[p[4]] || []).push(p); });
-    ['from', 'to'].forEach((w) => {
-      const el = $('oev-' + w); const cur = el.value;
-      const custom = oev.custom[w] ? `<option value="pt:${w}">${esc(oev.custom[w].name)}</option>` : '';
-      el.innerHTML = `<option value="">– auswählen –</option>${custom}` + Object.entries(groups).map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map((p) => `<option value="${esc(p[0])}">${esc(p[1])}</option>`).join('')}</optgroup>`).join('');
-      if (cur && [...el.options].some((o) => o.value === cur)) el.value = cur;
-    });
+  function oevIcon(p) { return p.kind === 'hotel' ? 'building-2' : p.kind === 'spot' ? 'star' : (TKIND[p.kind] || ['', 'map-pin'])[1]; }
+  function oevList(w) {
+    const box = $('oev-' + w + '-l'); const res = oevFind($('oev-' + w).value);
+    box.innerHTML = res.map((p) => `<button type="button" onmousedown="event.preventDefault()" onclick="oevSet('${w}','${esc(p.id)}')">${ic(oevIcon(p))}<span><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join('') || '<div class="small muted" style="padding:10px">Nichts gefunden</div>';
+    box.hidden = false;
   }
+  window.oevSet = (w, id) => {
+    const p = oev.reg.get(id); if (!p) return;
+    oev.val[w] = p; $('oev-' + w).value = p.name; $('oev-' + w + '-l').hidden = true;
+    if (oev.map) oev.map.closePopup(); oevMarkers(); oevHint();
+  };
   function oevMarkers() {
     if (!oev.ab) return;
     oev.ab.clearLayers();
     [['from', 'A', '#13804B'], ['to', 'B', '#D2001F']].forEach(([w, l, c]) => {
-      const p = placeOf($('oev-' + w).value); if (!p) return;
+      const p = oev.val[w]; if (!p) return;
       L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="abpin" style="background:${c}">${l}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 1000 }).addTo(oev.ab);
     });
   }
-  window.oevSet = (w, v) => { $('oev-' + w).value = v; if (oev.map) oev.map.closePopup(); oevMarkers(); oevHint(); };
   function oevHint() {
-    const a = placeOf($('oev-from').value); const b = placeOf($('oev-to').value);
-    $('oev-hint').textContent = oev.pick ? 'Tippe jetzt auf die Karte für ' + (oev.pick === 'from' ? 'den Start (A).' : 'das Ziel (B).') : !a ? 'Start wählen: Liste, Pin oder auf die Karte tippen.' : !b ? 'Jetzt das Ziel wählen.' : 'Bereit – «Verbindung suchen» drücken.';
+    const a = oev.val.from; const b = oev.val.to;
+    $('oev-hint').textContent = oev.pick ? 'Tippe jetzt auf die Karte für ' + (oev.pick === 'from' ? 'den Start (A).' : 'das Ziel (B).') : !a ? 'Start eintippen (z. B. «Centraal»), Pin antippen oder auf die Karte tippen.' : !b ? 'Jetzt das Ziel wählen.' : 'Bereit – «Verbindung suchen» drücken.';
+  }
+  const popHtml = (p) => `<div class="oevpop"><strong>${esc(p.name)}</strong><br><span style="color:#777">${esc(p.sub)}</span><br><button onclick="oevSet('from','${esc(p.id)}')">Von hier (A)</button><button onclick="oevSet('to','${esc(p.id)}')">Hierhin (B)</button></div>`;
+  function oevPins() {
+    if (!oev.pins) return;
+    oev.pins.clearLayers(); if (oev.stopLayer) oev.stopLayer.clearLayers();
+    oevPlaces().forEach((p) => {
+      let icon; let layer = oev.pins; let z = 0;
+      if (p.kind === 'hotel') { icon = L.divIcon({ className: '', html: '<div class="stpin" style="background:#141414">H</div>', iconSize: [22, 22], iconAnchor: [11, 11] }); z = 800; }
+      else if (p.kind === 'spot') icon = L.divIcon({ className: '', html: '<div class="dot-pin" style="background:#7A7A7A"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
+      else { const k = TKIND[p.kind] || ['', '', '#1D4E89']; const big = p.rank <= 3; icon = L.divIcon({ className: '', html: `<div class="${big ? 'stpin' : 'stdot'}" style="background:${k[2]}">${big ? (p.kind === 'train' ? 'NS' : p.kind === 'metro' ? 'M' : 'F') : ''}</div>`, iconSize: big ? [22, 22] : [10, 10], iconAnchor: big ? [11, 11] : [5, 5] }); layer = oev.stopLayer || oev.pins; z = big ? 600 : 0; }
+      L.marker([p.lat, p.lng], { icon, zIndexOffset: z }).addTo(layer).bindPopup(popHtml(p));
+    });
   }
   function initOev() {
     if (!oev.dayInit) {
       oev.dayInit = true;
-      const now = amsNowMin(); const today = Object.entries(DAYS).find(([, d]) => { const t = Date.UTC(...d.date.split('-').map((x, i) => (i === 1 ? +x - 1 : +x))) / 60000; return now >= t && now < t + 1440; });
+      const now = amsNowMin(); const today = Object.entries(DAYS).find(([, d]) => { const [y, mo, dd] = d.date.split('-').map(Number); const t = Date.UTC(y, mo - 1, dd) / 60000; return now >= t && now < t + 1440; });
       $('oev-day').innerHTML = `<option value="now">Jetzt</option>` + Object.entries(DAYS).map(([k, d]) => `<option value="${k}">${d.label}, ${d.dn}.12.</option>`).join('');
       $('oev-day').value = today ? 'now' : 'fri';
-      $('oev-from').addEventListener('change', () => { oevMarkers(); oevHint(); });
-      $('oev-to').addEventListener('change', () => { oevMarkers(); oevHint(); });
+      ['from', 'to'].forEach((w) => {
+        const inp = $('oev-' + w);
+        inp.addEventListener('input', () => { oev.val[w] = null; oevMarkers(); oevList(w); oevHint(); });
+        inp.addEventListener('focus', () => { inp.select(); oevList(w); });
+        inp.addEventListener('blur', () => setTimeout(() => { $('oev-' + w + '-l').hidden = true; if (!oev.val[w]) { const r = oevFind(inp.value); if (inp.value && r[0]) oevSet(w, r[0].id); } }, 150));
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const r = oevFind(inp.value); if (r[0]) oevSet(w, r[0].id); } });
+      });
+      fetch('/api/places?group=transit&tile=0').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.items && j.items.length) { oev.stops = j.items; oev.sig = ''; oevPins(); $('oev-count').textContent = j.items.length.toLocaleString('de-DE') + ' Haltestellen geladen (Zug, Metro, Tram, Bus, Fähre).'; } }).catch(() => {});
     }
-    oevFillSelects();
+    oevPlaces();
     if (!oev.map && window.L && $('map-oev').offsetParent !== null) {
       const m = oev.map = L.map('map-oev', { scrollWheelZoom: false }).setView([52.372, 4.89], 13);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+      oev.stopLayer = L.markerClusterGroup ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 40, showCoverageOnHover: false, disableClusteringAtZoom: 16 }) : L.layerGroup();
+      m.addLayer(oev.stopLayer);
       oev.pins = L.layerGroup().addTo(m); oevPins();
       oev.layer = L.layerGroup().addTo(m); oev.ab = L.layerGroup().addTo(m);
       m.on('click', (e) => {
-        const w = oev.pick || (!$('oev-from').value ? 'from' : 'to');
-        oev.custom[w] = { name: 'Punkt auf der Karte (' + (w === 'from' ? 'A' : 'B') + ')', lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
-        oev.pick = null; oevFillSelects(); $('oev-' + w).value = 'pt:' + w; oevMarkers(); oevHint();
+        const w = oev.pick || (!oev.val.from ? 'from' : 'to');
+        const p = { id: 'pt:' + w, name: 'Punkt auf der Karte (' + (w === 'from' ? 'A' : 'B') + ')', sub: 'frei gewählt', lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5), kind: 'point', rank: 9 };
+        oev.reg.set(p.id, p); oev.pick = null; oevSet(w, p.id);
       });
     } else if (oev.map) setTimeout(() => oev.map.invalidateSize(), 30);
     oevMarkers(); oevHint();
   }
-  function oevPins() {
-    if (!oev.pins) return;
-    oev.pins.clearLayers();
-    const pop = (v, name, sub) => `<div class="oevpop"><strong>${esc(name)}</strong>${sub ? '<br><span style="color:#777">' + esc(sub) + '</span>' : ''}<br><button onclick="oevSet('from','${esc(v)}')">Von hier (A)</button><button onclick="oevSet('to','${esc(v)}')">Hierhin (B)</button></div>`;
-    oevPlaces().forEach((p) => {
-      const isSt = p[0].startsWith('st:') || p[0] === 'h';
-      const icon = isSt ? L.divIcon({ className: '', html: `<div class="stpin">${p[0] === 'h' ? 'H' : 'S'}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] }) : L.divIcon({ className: '', html: '<div class="dot-pin" style="background:#7A7A7A"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
-      L.marker([p[2], p[3]], { icon, zIndexOffset: isSt ? 600 : 0 }).addTo(oev.pins).bindPopup(pop(p[0], p[1], p[4]));
-    });
-  }
   window.oevPick = (w) => { oev.pick = w; oevHint(); if (oev.map) $('map-oev').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-  window.oevSwap = () => { const a = $('oev-from').value; const b = $('oev-to').value; const ca = oev.custom.from; const cb = oev.custom.to; oev.custom = { from: cb, to: ca }; oevFillSelects(); $('oev-from').value = b.replace('pt:to', 'pt:from'); $('oev-to').value = a.replace('pt:from', 'pt:to'); oevMarkers(); oevHint(); };
+  window.oevSwap = () => { const a = oev.val.from; oev.val.from = oev.val.to; oev.val.to = a; $('oev-from').value = oev.val.from ? oev.val.from.name : ''; $('oev-to').value = oev.val.to ? oev.val.to.name : ''; oevMarkers(); oevHint(); };
   window.oevBy = (b) => { oev.by = b; document.querySelectorAll('#oev-by .fbtn').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.by === b))); };
   window.oevLocate = () => {
     if (!navigator.geolocation) { toast('Standort wird von diesem Browser nicht unterstützt'); return; }
     toast('Suche Standort …');
-    navigator.geolocation.getCurrentPosition((pos) => { oev.custom.from = { name: 'Mein Standort', lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }; oevFillSelects(); $('oev-from').value = 'pt:from'; oevMarkers(); oevHint(); if (oev.map) oev.map.setView([pos.coords.latitude, pos.coords.longitude], 15); }, () => toast('Standort nicht verfügbar – Freigabe im Browser prüfen'), { enableHighAccuracy: true, timeout: 10000 });
+    navigator.geolocation.getCurrentPosition((pos) => { const p = { id: 'pt:me', name: 'Mein Standort', sub: 'GPS', lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5), kind: 'point', rank: 9 }; oev.reg.set(p.id, p); oevSet('from', p.id); if (oev.map) oev.map.setView([p.lat, p.lng], 15); }, () => toast('Standort nicht verfügbar – Freigabe im Browser prüfen'), { enableHighAccuracy: true, timeout: 10000 });
   };
   function decodePl(str) {
     let i = 0; let lat = 0; let lng = 0; const out = [];
@@ -1087,7 +1107,7 @@
   }
   window.oevDraw = oevDraw;
   async function oevSearch() {
-    const a = placeOf($('oev-from').value); const b = placeOf($('oev-to').value);
+    const a = oev.val.from; const b = oev.val.to;
     if (!a || !b) { toast('Bitte Start und Ziel wählen'); return; }
     const dv = $('oev-day').value; const [hh, mm] = ($('oev-time').value || '18:00').split(':').map(Number);
     let t;
@@ -1139,7 +1159,7 @@
     });
     refreshMaps();
     Object.keys(selOpen).forEach((k) => showSel(k, selOpen[k], true));
-    if (oev.dayInit) { const sig = oevPlaces().map((p) => p[0]).join(); if (sig !== oev.sig) { oev.sig = sig; oevFillSelects(); oevPins(); oevMarkers(); } }
+    if (oev.dayInit) { const sig = oevPlaces().map((p) => p.id).join(); if (sig !== oev.sig) { oev.sig = sig; oevPins(); oevMarkers(); } }
     pvScan();
   }
 
