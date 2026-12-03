@@ -1686,6 +1686,13 @@
     tlPending = false; el.innerHTML = html;
   }
 
+  // Android: Drive-Ordner direkt in der Drive-App öffnen (im Browser fehlt der Hochladen-Knopf)
+  (() => {
+    const el = $('drive-link'); if (!el || !/Android/i.test(navigator.userAgent)) return;
+    const web = el.href; const path = web.replace(/^https:\/\//, '');
+    el.href = 'intent://' + path + '#Intent;scheme=https;package=com.google.android.apps.docs;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+    el.removeAttribute('target');
+  })();
   // ---------- Speicher & Download ----------
   const fmtMB = (b) => (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)).toString().replace('.', ',') + ' MB';
   let stor = null;
