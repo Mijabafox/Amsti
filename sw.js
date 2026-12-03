@@ -1,5 +1,5 @@
 // Offline-Modus: App-Dateien, zuletzt geladene Daten, Bilder und Kartenkacheln werden zwischengespeichert.
-const V = 'amsti-v11';
+const V = 'amsti-v12';
 const SHELL = ['/', '/index.html', '/app.js', '/styles.css', '/manifest.webmanifest', '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css', '/vendor/MarkerCluster.Default.css', '/vendor/chart.umd.js', '/vendor/fonts/archivo.woff2', '/vendor/fonts/inter.woff2', '/images/hero.jpg', '/images/icon-192.png'];
 const DATA_FIRST = ['/api/state']; // immer frisch, offline letzter Stand
 const SWR = ['/api/places', '/api/weather', '/api/fx', '/api/gplace', '/api/route', '/api/preview'];
@@ -30,6 +30,8 @@ self.addEventListener('fetch', (e) => {
     if (SWR.some((p) => u.pathname.startsWith(p))) return e.respondWith(staleWhileRevalidate(req, V + '-api', 600));
     if (IMG.some((p) => u.pathname.startsWith(p))) return e.respondWith(staleWhileRevalidate(req, V + '-img', 300));
     if (req.mode === 'navigate') return e.respondWith(networkFirst(req, V + '-shell').catch(() => caches.match('/index.html')));
+    // App-Dateien immer frisch holen, nur ohne Netz aus dem Speicher (sonst hängt eine alte Version fest)
+    if (/^\/(app\.js|styles\.css|index\.html|manifest\.webmanifest)?$/.test(u.pathname)) return e.respondWith(networkFirst(req, V + '-shell').catch(() => caches.match(req)));
     return e.respondWith(staleWhileRevalidate(req, V + '-shell'));
   }
   if (/tile\.openstreetmap\.org$/.test(u.hostname)) return e.respondWith(staleWhileRevalidate(req, V + '-tiles', 1500));

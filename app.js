@@ -1951,7 +1951,12 @@
   if (share.until > Date.now()) setTimeout(watchLoc, 1500);
   setInterval(() => { if (liveLocs().length) renderCrew(); }, 60000);
   $('wx-hour').addEventListener('input', (e) => wxSetHour(+e.target.value));
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // Neue Version: einmal automatisch neu laden, sobald der neue Service Worker übernimmt
+    const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded && !busy) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); }).catch(() => {});
+  }
   window.addEventListener('online', () => { load(); flushQueue(); });
   window.addEventListener('offline', () => { setSync(false, 'Offline'); $('sync').className = 'sync off'; });
   let installEvt = null;
