@@ -202,9 +202,9 @@
       if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
       banner(j.storage === 'memory' ? 'Testmodus: Daten liegen nur im Arbeitsspeicher und gehen beim Neustart verloren.' : '');
       const json = JSON.stringify(j.items);
-      if (json !== lastJson) { lastJson = json; items = Object.fromEntries(j.items.map((i) => [i.id, i])); applyQueue(); renderAll(); }
+      if (json !== lastJson) { lastJson = json; items = Object.fromEntries(j.items.map((i) => [i.id, i])); applyQueue(); applyPending(); renderAll(); }
       if (r.headers.get('x-offline')) { const d = r.headers.get('date'); setSync(false, 'Offline' + (d ? ' · Stand ' + new Date(d).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '')); $('sync').className = 'sync off'; }
-      else { setSync(true, 'Live'); flushQueue(); }
+      else { if (pending.size) syncState(); else setSync(true, 'Live'); flushQueue(); }
     } catch (e) {
       setSync(false, 'Offline');
       if (!lastJson) banner('Daten konnten nicht geladen werden: ' + e.message);
@@ -250,20 +250,41 @@
     flushing = false;
     if (sent) { toast(sent + ' Offline-Änderung(en) nachgesendet'); lastJson = ''; load(); }
   }
+  // Optimistische Oberfläche: Änderungen erscheinen sofort, der Server bestätigt im Hintergrund.
+  // Solange eine Änderung unterwegs ist, wird sie über jeden geladenen Server-Stand gelegt,
+  // damit nichts zurückspringt. Bei einem Fehler wird sie wieder zurückgenommen.
+  const pending = new Map(); let pendSeq = 0;
+  function applyPending() { pending.forEach((p, id) => { if (p.op === 'put') items[id] = p.item; else delete items[id]; }); }
+  function syncState() { const s = $('sync'); if (!s) return; if (pending.size) { s.textContent = 'Speichert …'; s.className = 'sync saving'; } else if (s.classList.contains('saving')) setSync(true, 'Live'); }
+  let reloadT = null;
+  function softReload() { clearTimeout(reloadT); reloadT = setTimeout(() => { lastJson = ''; load(); }, 350); }
   async function putItem(item) {
-    const prev = items[item.id];
-    items[item.id] = item; renderAll();
+    const id = item.id; const prev = pending.has(id) ? null : items[id]; const seq = ++pendSeq;
+    const prevP = pending.get(id);
+    pending.set(id, { seq, op: 'put', item }); items[id] = item; renderAll(); syncState();
     const res = await send({ op: 'put', item });
-    if (!res) { if (prev) items[item.id] = prev; else delete items[item.id]; renderAll(); return false; }
-    items[item.id] = res.item; if (!res.queued) { lastJson = ''; load(); }
+    const mine = pending.get(id) && pending.get(id).seq === seq;
+    if (mine) pending.delete(id);
+    if (!res) {
+      if (mine) { if (prevP) { pending.set(id, prevP); items[id] = prevP.item; } else if (prev) items[id] = prev; else delete items[id]; renderAll(); }
+      syncState(); return false;
+    }
+    if (mine && res.item) items[id] = res.item;
+    syncState(); if (!res.queued) softReload();
     return true;
   }
   async function delItems(ids) {
-    const prev = ids.map((id) => items[id]).filter(Boolean);
-    ids.forEach((id) => delete items[id]); renderAll();
+    const seq = ++pendSeq; const prev = {};
+    ids.forEach((id) => { if (items[id]) prev[id] = pending.get(id) || items[id]; pending.set(id, { seq, op: 'del' }); delete items[id]; });
+    renderAll(); syncState();
     const res = await send({ op: 'del', ids, by: me.name });
-    if (!res) { prev.forEach((i) => { items[i.id] = i; }); renderAll(); return false; }
-    if (!res.queued) { lastJson = ''; load(); }
+    const mineIds = ids.filter((id) => pending.get(id) && pending.get(id).seq === seq);
+    mineIds.forEach((id) => pending.delete(id));
+    if (!res) {
+      mineIds.forEach((id) => { const p = prev[id]; if (!p) return; if (p.op) { pending.set(id, p); if (p.op === 'put') items[id] = p.item; } else items[id] = p; });
+      renderAll(); syncState(); return false;
+    }
+    syncState(); if (!res.queued) softReload();
     return true;
   }
   async function geocode(q) {
@@ -1537,8 +1558,10 @@
   window.disablePush = async () => { const sub = await pushSub(); if (sub) { await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'unsub', sub: sub.toJSON() }) }).catch(() => {}); await sub.unsubscribe().catch(() => {}); } toast('Erinnerungen aus'); renderPush(); };
 
   // ---------- Fotoalbum ----------
-  const photosOf = (id) => list('photo').filter((p) => p.target && p.target === id).sort((a, b) => a.ts - b.ts);
-  const photoStrip = (it) => { const ps = photosOf(it.id); return ps.length ? `<div class="phstrip">${ps.map((p) => `<button onclick="openPhoto('${p.id}')" aria-label="Foto ansehen"><img src="/api/photo?id=${p.id}&s=t" alt="" loading="lazy" /></button>`).join('')}</div>` : ''; };
+  const uploads = new Map(); // laufende Uploads: id -> {type, url, ts, target, done}
+  const thumbSrc = (id) => (uploads.get(id) ? uploads.get(id).url : '/api/photo?id=' + id + '&s=t');
+  const photosOf = (id) => list('photo').concat([...uploads.values()].filter((u) => u.type === 'photo' && !items[u.id])).filter((p) => p.target && p.target === id).sort((a, b) => a.ts - b.ts);
+  const photoStrip = (it) => { const ps = photosOf(it.id); return ps.length ? `<div class="phstrip">${ps.map((p) => `<button onclick="openPhoto('${p.id}')" aria-label="Foto ansehen" class="${items[p.id] ? '' : 'uploading'}"><img src="${esc(thumbSrc(p.id))}" alt="" loading="lazy" /></button>`).join('')}</div>` : ''; };
   function resizeTo(img, max, q) { const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const out = c.toDataURL('image/jpeg', q); c.width = c.height = 0; if (out.length < 100) throw new Error('Bild zu gross für dieses Gerät'); return out; }
   let photoTarget = null;
   window.addPhoto = async (target) => {
@@ -1551,28 +1574,34 @@
     const files = Array.from((e.target.files || [])).slice(0, 20); if (!files.length || photoTarget === null) return;
     const target = photoTarget; photoTarget = null;
     let ok = 0; let bad = 0;
-    for (let i = 0; i < files.length; i++) {
-      let url = '';
-      toast(files.length > 1 ? `Foto ${i + 1} von ${files.length} wird hochgeladen …` : 'Foto wird verkleinert und hochgeladen …');
+    // Sofort anzeigen: jedes Foto bekommt seine endgültige ID und eine lokale Vorschau
+    const jobs = files.map((f, i) => { const id = 'ph_' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6); const url = URL.createObjectURL(f); uploads.set(id, { id, type: 'photo', ts: Date.now() + i, url, target, author: me.name }); return { id, f, url }; });
+    renderAlbum(); renderDay();
+    for (let i = 0; i < jobs.length; i++) {
+      const { id, url } = jobs[i];
       try {
-        url = URL.createObjectURL(files[i]); const img = new Image(); img.src = url; await img.decode();
+        const img = new Image(); img.src = url; await img.decode();
         let full = resizeTo(img, 1600, 0.72); if (full.length > 900000) full = resizeTo(img, 1200, 0.65);
         const thumb = resizeTo(img, 420, 0.7);
-        const id = 'ph_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, full, thumb }) });
         const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
-        const it = { id, type: 'photo', author: me.name, uid: me.uid, ts: Date.now() }; if (target) it.target = target;
+        const it = { id, type: 'photo', author: me.name, uid: me.uid, ts: uploads.get(id).ts }; if (target) it.target = target;
+        uploads.get(id).done = true;
         if (!(await putItem(it))) throw new Error('nicht gespeichert');
         ok++;
-      } catch (err) { bad++; if (files.length === 1) toast('Upload fehlgeschlagen: ' + err.message); }
-      finally { if (url) URL.revokeObjectURL(url); }
+        // lokale Vorschau noch kurz behalten, damit das Bild nicht flackert
+        setTimeout(() => { uploads.delete(id); URL.revokeObjectURL(url); }, 60000);
+      } catch (err) {
+        bad++; if (files.length === 1) toast('Upload fehlgeschlagen: ' + err.message);
+        uploads.delete(id); URL.revokeObjectURL(url); renderAlbum(); renderDay();
+      }
     }
     if (files.length > 1) toast(bad ? `${ok} von ${files.length} hochgeladen, ${bad} fehlgeschlagen` : ok + ' Fotos hochgeladen');
     else if (ok) toast('Foto hochgeladen');
   });
   const fmtTs = (ts) => new Date(ts).toLocaleString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   window.openPhoto = (id) => {
-    const p = items[id]; if (!p) return; const t = p.target && items[p.target];
+    const p = items[id] || uploads.get(id); if (!p) return; if (!items[id]) { toast('Foto wird noch hochgeladen …'); return; } const t = p.target && items[p.target];
     $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${t ? esc(t.name) + ' · ' : ''}von ${esc(p.author || 'Jemand')} · ${esc(fmtTs(p.ts))}</span><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg" aria-label="Herunterladen">${ic('download')}</a><button class="btn sm" onclick="$('lb').close();deleteItem('${id}')" aria-label="Löschen">${ic('trash-2')}</button><button class="btn sm" onclick="$('lb').close()" aria-label="Schliessen">${ic('x')}</button></div>`;
     $('lb').showModal();
   };
@@ -1641,16 +1670,25 @@
     if (!rec.blob) return;
     if (!navigator.onLine) { toast('Senden geht nur mit Internet'); return; }
     const title = (($('rec-title') || {}).value || '').trim().slice(0, 80);
-    toast('Sprachnachricht wird gesendet …');
+    let vid = ''; const blob = rec.blob; let meta = { dur: rec.dur, mime: rec.mime };
     try {
       const audio = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(',')[1] || ''); fr.onerror = reject; fr.readAsDataURL(rec.blob); });
       if (audio.length > 1500000) throw new Error('Aufnahme zu gross');
       const id = 'vo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, audio, mime: rec.mime }) });
+      vid = id; const url = rec.url; rec.url = ''; rec.blob = null;
+      uploads.set(id, { id, type: 'voice', ts: Date.now(), url, name: title, dur: meta.dur, author: me.name });
+      recClose(); setTl(tlFilter);
+      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ id, audio, mime: meta.mime }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
-      if (!(await putItem({ id, type: 'voice', name: title, dur: rec.dur, mime: rec.mime, author: me.name, uid: me.uid, ts: Date.now() }))) throw new Error('nicht gespeichert');
-      recClose(); toast('Sprachnachricht gesendet');
-    } catch (err) { toast('Senden fehlgeschlagen: ' + err.message); }
+      if (!(await putItem({ id, type: 'voice', name: title, dur: meta.dur, mime: meta.mime, author: me.name, uid: me.uid, ts: uploads.get(id).ts }))) throw new Error('nicht gespeichert');
+      toast('Sprachnachricht gesendet');
+      setTimeout(() => { const u = uploads.get(id); uploads.delete(id); if (u) URL.revokeObjectURL(u.url); }, 60000);
+    } catch (err) {
+      toast('Senden fehlgeschlagen: ' + err.message);
+      if (vid && uploads.get(vid)) { const u = uploads.get(vid); uploads.delete(vid); URL.revokeObjectURL(u.url); renderAlbum(true); }
+      // Aufnahme nicht verlieren: zurück in den Rekorder, damit man nochmal senden kann
+      if (blob && !rec.blob) { rec.blob = blob; rec.mime = meta.mime; rec.dur = meta.dur; if (rec.url) URL.revokeObjectURL(rec.url); rec.url = URL.createObjectURL(blob); $('rec').hidden = false; recDraw(); }
+    }
   };
 
   // ---------- Album-Zeitleiste ----------
@@ -1662,7 +1700,8 @@
   let tlPending = false;
   function renderAlbum(force) {
     const el = $('timeline'); if (!el) return;
-    const photos = list('photo'); const voices = list('voice');
+    const local = [...uploads.values()].filter((u) => !items[u.id]);
+    const photos = list('photo').concat(local.filter((u) => u.type === 'photo')); const voices = list('voice').concat(local.filter((u) => u.type === 'voice'));
     $('tl-filter').innerHTML = [['all', 'Alles', photos.length + voices.length], ['photo', 'Fotos', photos.length], ['voice', 'Sprachnachrichten', voices.length]].map(([k, l, n]) => `<button class="fbtn" aria-pressed="${tlFilter === k}" onclick="setTl('${k}')">${l} <span class="muted">${n}</span></button>`).join('');
     const all = (tlFilter === 'photo' ? photos : tlFilter === 'voice' ? voices : photos.concat(voices)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     if (!all.length) { el.innerHTML = `<div class="empty">${tlFilter === 'voice' ? 'Noch keine Sprachnachricht.' : 'Noch nichts im Album. Oben Fotos hinzufügen oder eine Sprachnachricht aufnehmen.'}</div>`; return; }
@@ -1674,10 +1713,12 @@
       if (d !== day) { flush(); day = d; html += `<h3 class="tlday">${esc(d)}</h3>`; }
       if (it.type === 'photo') {
         const t = it.target && items[it.target];
-        grid.push(`<button onclick="openPhoto('${it.id}')"><img src="/api/photo?id=${it.id}&s=t" alt="" loading="lazy" /><small>${esc(t ? t.name : it.author || '')}</small></button>`);
+        const up = !items[it.id];
+        grid.push(`<button onclick="openPhoto('${it.id}')" class="${up ? 'uploading' : ''}"><img src="${esc(thumbSrc(it.id))}" alt="" loading="lazy" /><small>${up ? 'wird hochgeladen …' : esc(t ? t.name : it.author || '')}</small></button>`);
       } else {
         flush();
-        html += `<div class="voice"><div class="vhead">${ic('mic', 'ic')}<div><b>${esc(it.name || 'Sprachnachricht')}</b><span class="small muted">von ${esc(it.author || 'Jemand')} · ${esc(new Date(it.ts).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }))}${it.dur ? ' · ' + mmss(it.dur) : ''}</span></div><span style="flex:1"></span><a class="iconbtn" href="/api/photo?id=${it.id}" download="amsterdam-${it.id}" aria-label="Herunterladen">${ic('download')}</a><button class="iconbtn" onclick="deleteItem('${it.id}')" aria-label="Löschen">${ic('trash-2')}</button></div><audio controls preload="none" src="/api/photo?id=${it.id}"></audio></div>`;
+        const up = !items[it.id];
+        html += `<div class="voice ${up ? 'uploading' : ''}"><div class="vhead">${ic('mic', 'ic')}<div><b>${esc(it.name || 'Sprachnachricht')}</b><span class="small muted">${up ? 'wird gesendet …' : 'von ' + esc(it.author || 'Jemand') + ' · ' + esc(new Date(it.ts).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }))}${it.dur ? ' · ' + mmss(it.dur) : ''}</span></div><span style="flex:1"></span>${up ? '' : `<a class="iconbtn" href="/api/photo?id=${it.id}" download="amsterdam-${it.id}" aria-label="Herunterladen">${ic('download')}</a><button class="iconbtn" onclick="deleteItem('${it.id}')" aria-label="Löschen">${ic('trash-2')}</button>`}</div><audio controls preload="none" src="${esc(uploads.get(it.id) ? uploads.get(it.id).url : '/api/photo?id=' + it.id)}"></audio></div>`;
       }
     });
     flush();

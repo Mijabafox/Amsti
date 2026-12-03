@@ -578,3 +578,12 @@ a.chip.star:hover { filter: brightness(.95); }
 .drivecard > .ic-l { color: var(--canal); flex: none; }
 .drivecard span { flex: 1; display: grid; gap: 2px; }
 .drivecard small { color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
+
+/* Optimistische Oberfläche */
+.sync.saving { color: var(--warn); }
+.sync.saving::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: recblink 1s infinite; }
+.uploading { position: relative; }
+.albumgrid .uploading img, .phstrip .uploading img { opacity: .55; filter: saturate(.6); }
+.albumgrid .uploading::after, .phstrip .uploading::after { content: ''; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; border-top-color: transparent; animation: spin .8s linear infinite; }
+.voice.uploading { opacity: .7; }
+@keyframes spin { to { transform: rotate(360deg); } }
