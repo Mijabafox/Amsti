@@ -9,10 +9,12 @@
 const SEEDS = require('./_seed.js');
 const addsOf = (v) => (Array.isArray(SEEDS[v]) ? SEEDS[v] : SEEDS[v].add || []);
 const patchOf = (v) => (Array.isArray(SEEDS[v]) ? {} : SEEDS[v].patch || {});
+const removeOf = (v) => (Array.isArray(SEEDS[v]) ? [] : SEEDS[v].remove || []);
 const ALL_SEED = (() => {
   const map = {};
   Object.keys(SEEDS).forEach((v) => {
     addsOf(v).forEach((i) => { map[i.id] = Object.assign({}, i); });
+    removeOf(v).forEach((id) => { delete map[id]; });
     Object.entries(patchOf(v)).forEach(([id, p]) => { if (map[id]) Object.assign(map[id], p); });
   });
   return Object.values(map);
@@ -51,11 +53,21 @@ async function ensureSeeds() {
   const flags = await redis(versions.map((v) => ['SET', seedKey(v), '1', 'NX']));
   const cmds = [];
   const patches = [];
+  const removes = [];
   versions.forEach((v, i) => {
     if (flags[i] !== 'OK') return;
+    removeOf(v).forEach((id) => removes.push(id));
     addsOf(v).forEach((it) => cmds.push(['HSETNX', KEY, it.id, JSON.stringify(it)]));
     Object.entries(patchOf(v)).forEach(([id, p]) => patches.push([id, p]));
   });
+  // Ersetzte Einträge in den Papierkorb legen (lassen sich 30 Tage zurückholen)
+  if (removes.length) {
+    const [vals] = await redis([['HMGET', KEY, ...removes]]);
+    const mv = [];
+    (vals || []).forEach((v, i) => { if (v) { try { mv.push(['HSET', 'ams:trash', removes[i], JSON.stringify({ item: JSON.parse(v), at: Date.now(), by: 'Plan-Update' })]); } catch (e) { /* kaputt */ } } });
+    mv.push(['HDEL', KEY, ...removes]);
+    await redis(mv);
+  }
   if (cmds.length) await redis(cmds);
   if (patches.length) {
     const cur = await redis(patches.map(([id]) => ['HGET', KEY, id]));
