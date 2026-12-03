@@ -1412,7 +1412,7 @@
   // ---------- Schnellaktionen: Heimweg, Notfall, Ausgabe ----------
   function renderQuick() {
     const el = $('quickbar'); if (!el) return;
-    el.innerHTML = `<button class="qbtn" onclick="goHome()">${ic('house', 'ic')}<span>Heimweg</span></button><button class="qbtn sos" onclick="openSos()">${ic('siren', 'ic')}<span>Notfall</span></button><button class="qbtn" onclick="quickSpend()">${ic('zap', 'ic')}<span>Ausgabe</span></button><button class="qbtn" onclick="document.getElementById('polls').scrollIntoView({behavior:'smooth'})">${ic('chart-bar', 'ic')}<span>Abstimmen</span></button>`;
+    el.innerHTML = `<button class="qbtn" onclick="goHome()">${ic('house', 'ic')}<span>Heimweg</span></button><button class="qbtn sos" onclick="openSos()">${ic('siren', 'ic')}<span>Notfall</span></button><button class="qbtn" onclick="quickSpend()">${ic('zap', 'ic')}<span>Ausgabe</span></button><button class="qbtn" onclick="addRound()">${ic('beer', 'ic')}<span>Runde</span></button><button class="qbtn" onclick="document.getElementById('polls').scrollIntoView({behavior:'smooth'})">${ic('chart-bar', 'ic')}<span>Abstimmen</span></button>`;
   }
   const getPos = () => new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
@@ -1629,7 +1629,7 @@
   const fmtTs = (ts) => new Date(ts).toLocaleString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   window.openPhoto = (id) => {
     const p = items[id] || uploads.get(id); if (!p) return; if (!items[id]) { toast('Foto wird noch hochgeladen …'); return; } const t = p.target && items[p.target];
-    $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${t ? esc(t.name) + ' · ' : ''}von ${esc(p.author || 'Jemand')} · ${esc(fmtTs(p.ts))}</span><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg" aria-label="Herunterladen">${ic('download')}</a><button class="btn sm" onclick="$('lb').close();deleteItem('${id}')" aria-label="Löschen">${ic('trash-2')}</button><button class="btn sm" onclick="$('lb').close()" aria-label="Schliessen">${ic('x')}</button></div>`;
+    $('lb-in').innerHTML = `<img src="/api/photo?id=${id}&s=f" alt="" /><div class="lbbar"><span>${t ? esc(t.name) + ' · ' : ''}von ${esc(p.author || 'Jemand')} · ${esc(fmtTs(p.ts))}</span><button class="btn sm ${list('vote').some((v) => v.target === id && v.uid === me.uid && v.val > 0) ? 'on-red' : ''}" onclick="likePhoto('${id}').then(() => openPhoto('${id}'))" aria-label="Gefällt mir">${ic('heart')}${list('vote').filter((v) => v.target === id && v.val > 0).length || ''}</button><a class="btn sm" href="/api/photo?id=${id}&s=f" download="amsterdam-${id}.jpg" aria-label="Herunterladen">${ic('download')}</a><button class="btn sm" onclick="$('lb').close();deleteItem('${id}')" aria-label="Löschen">${ic('trash-2')}</button><button class="btn sm" onclick="$('lb').close()" aria-label="Schliessen">${ic('x')}</button></div>`;
     $('lb').showModal();
   };
   window.$ = $;
@@ -1859,8 +1859,80 @@
     finally { zipping = false; }
   };
 
+  // ---------- Runden-Zähler ----------
+  const ROUND_KINDS = [['Bier', 'Bier'], ['Shots', 'Shots'], ['Cocktails', 'Cocktails'], ['Wein', 'Wein'], ['Gemischt', 'Gemischt']];
+  const rounds = () => list('budget').filter((b) => b.round).sort((a, b) => (b.order || 0) - (a.order || 0));
+  function roundStats() {
+    const crew = members(); const rs = rounds();
+    return crew.map((m) => { const mine = rs.filter((r) => r.paidBy === m.id); return { m, n: mine.length, sum: mine.reduce((s, r) => s + (r.amount || 0), 0) }; });
+  }
+  function nextPayer() { const st = roundStats(); if (!st.length) return null; return st.slice().sort((a, b) => a.n - b.n || a.sum - b.sum || (a.m.order || 0) - (b.m.order || 0))[0].m; }
+  function renderRounds() {
+    const el = $('rounds'); if (!el) return;
+    const crew = members();
+    if (crew.length < 2) { el.innerHTML = `<h2 class="h2">Runden-Zähler</h2><p class="muted">Tragt unten zuerst die Crew ein (mind. 2 Personen).</p>`; return; }
+    const st = roundStats(); const nx = nextPayer(); const rs = rounds();
+    const maxN = Math.max(1, ...st.map((x) => x.n));
+    el.innerHTML = `
+      <div class="row between" style="align-items:flex-end"><div><h2 class="h2">Runden-Zähler</h2><p class="lead" style="margin:0">Wer hat welche Runde bezahlt? Jede Runde landet automatisch in der Abrechnung unten.</p></div></div>
+      <div class="rnext">${ic('beer', 'ic')}<span>Als Nächstes dran: <b>${esc(nx.name)}</b></span><button class="btn red sm" onclick="addRound('${nx.id}')">${ic('plus')}Runde von ${esc(nx.name)}</button></div>
+      <div class="rgrid">${st.map((x) => `<button class="rcard ${x.m.id === nx.id ? 'next' : ''}" onclick="addRound('${x.m.id}')"><b>${esc(x.m.name)}</b><span class="rn">${x.n}</span><span class="small muted">${x.n === 1 ? 'Runde' : 'Runden'} · ${money(x.sum)}</span><i style="width:${(x.n / maxN) * 100}%"></i><span class="radd">${ic('plus')}Runde</span></button>`).join('')}</div>
+      ${rs.length ? `<div class="rlist">${rs.slice(0, 8).map((r) => { const p = items[r.paidBy]; return `<div class="rrow"><span>${esc(r.name.replace(/^Runde: /, ''))}</span><span class="muted small">${esc(p ? p.name : '?')} · ${esc(new Date(r.order).toLocaleString('de-CH', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</span><b class="num">${money(r.amount)}</b><button class="iconbtn" onclick="deleteItem('${r.id}')" aria-label="Runde löschen">${ic('x')}</button></div>`; }).join('')}${rs.length > 8 ? `<p class="small muted" style="margin:6px 0 0">+ ${rs.length - 8} ältere Runden in der Abrechnung</p>` : ''}</div>` : '<p class="small muted" style="margin:10px 0 0">Noch keine Runde. Tipp auf eine Person, wenn sie zahlt.</p>'}`;
+  }
+  window.addRound = async (mid) => {
+    if (!(await askName(false))) return;
+    const crew = members(); if (crew.length < 2) { toast('Zuerst die Crew eintragen'); switchTab('budget'); return; }
+    const last = rounds()[0];
+    const payer = mid || (nextPayer() || crew[0]).id;
+    const v = await openForm('Runde eintragen', [
+      { k: 'paidBy', label: 'Wer zahlt die Runde?', type: 'select', options: crew.map((m) => [m.id, m.name]) },
+      { k: 'kind', label: 'Was?', type: 'select', options: ROUND_KINDS },
+      { k: 'amount', label: 'Betrag in €', req: true, inputmode: 'decimal', hint: 'Wird gleichmässig auf alle verteilt.' }
+    ], { paidBy: payer, kind: last ? (last.kind || 'Bier') : 'Bier', amount: last ? String(last.amount).replace('.', ',') : '' }, 'Eintragen');
+    if (!v) return;
+    const n = parseFloat(String(v.amount).replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n <= 0) { toast('Betrag ungültig'); return; }
+    const p = items[v.paidBy];
+    await putItem({ id: rid('bu'), type: 'budget', name: 'Runde: ' + v.kind, kind: v.kind, cat: 'night', amount: Math.round(n * 100) / 100, mode: 'group', paidBy: v.paidBy, round: true, order: Date.now(), by: me.name });
+    toast('Prost! Runde von ' + (p ? p.name : '?') + ' eingetragen');
+  };
+
+  // ---------- Reise-Rückblick ----------
+  window.likePhoto = (id) => vote(id, 1);
+  function renderReview() {
+    const el = $('review'); if (!el) return;
+    const crew = members(); const n = crew.length || 3;
+    const stops = allStops(); const photos = list('photo'); const voices = list('voice');
+    const votes = list('vote'); const likes = (id) => votes.filter((v) => v.target === id && v.val > 0).length;
+    const posts = list('budget'); const paid = posts.filter((b) => b.paidBy && items[b.paidBy]);
+    const total = paid.reduce((s, b) => s + (b.mode === 'group' ? b.amount : b.amount * n), 0);
+    const st = roundStats(); const king = st.slice().sort((a, b) => b.n - a.n || b.sum - a.sum)[0];
+    const roundSum = rounds().reduce((s, r) => s + r.amount, 0);
+    const topPhotos = photos.slice().sort((a, b) => likes(b.id) - likes(a.id) || (b.ts || 0) - (a.ts || 0)).slice(0, 9);
+    const spots = Object.values(items).filter((x) => ['stop', 'food', 'shop', 'club', 'adult'].includes(x.type));
+    const topSpots = spots.map((s) => ({ s, l: likes(s.id) })).filter((x) => x.l > 0).sort((a, b) => b.l - a.l).slice(0, 5);
+    const comments = list('comment').length;
+    const tile = (label, val, cls) => `<div class="tile ${cls || ''}"><span>${label}</span><b>${val}</b></div>`;
+    el.innerHTML = `
+      <div class="revhero"><div class="kicker">Amsterdam · 4.–7. Dezember 2026</div><h2>Unser Trip</h2><p>${esc(crew.map((m) => m.name).join(', ') || 'Die Crew')}</p></div>
+      <div class="tiles revtiles">
+        ${tile('Stopps im Plan', stops.length)}${tile('Fotos', photos.length)}${tile('Sprachnachrichten', voices.length)}${tile('Kommentare', comments)}
+        ${tile('Ausgegeben gesamt', money(total), 'red')}${tile('Pro Kopf', money(total / n), 'ok')}${tile('Runden', rounds().length + (roundSum ? ' · ' + money(roundSum) : ''))}${tile('Runden-König', king && king.n ? esc(king.m.name) + ' (' + king.n + ')' : '–')}
+      </div>
+      <h3 class="h3">Beste Fotos <span class="small muted">(nach Herzen, im Album antippen und ♥ geben)</span></h3>
+      ${topPhotos.length ? `<div class="albumgrid">${topPhotos.map((p) => `<button onclick="openPhoto('${p.id}')"><img src="${esc(thumbSrc(p.id))}" alt="" loading="lazy" /><small>${likes(p.id) ? '♥ ' + likes(p.id) + ' · ' : ''}${esc(p.author || '')}</small></button>`).join('')}</div>` : '<p class="muted">Noch keine Fotos.</p>'}
+      <h3 class="h3">Lieblingsspots <span class="small muted">(nach Daumen hoch)</span></h3>
+      ${topSpots.length ? `<ol class="revspots">${topSpots.map((x) => `<li><b>${esc(x.s.name)}</b> <span class="muted small">${ic('thumbs-up')}${x.l}</span></li>`).join('')}</ol>` : '<p class="muted">Gebt bei Stopps und Spots Daumen hoch, dann erscheinen hier eure Favoriten.</p>'}
+      ${voices.length ? `<h3 class="h3">Sprachnachrichten</h3><div class="timeline">${voices.slice().sort((a, b) => a.ts - b.ts).slice(-5).map((v) => `<div class="voice"><div class="vhead">${ic('mic', 'ic')}<div><b>${esc(v.name || 'Sprachnachricht')}</b><span class="small muted">von ${esc(v.author || 'Jemand')}</span></div></div><audio controls preload="none" src="/api/photo?id=${v.id}"></audio></div>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:18px"><button class="btn red" onclick="shareReview()">${ic('share-2')}Rückblick teilen</button><button class="btn" onclick="downloadZip()">${ic('download')}Alle Fotos als ZIP</button></div>`;
+  }
+  window.shareReview = async () => {
+    const url = location.origin + '/#rueckblick';
+    try { if (navigator.share) { await navigator.share({ title: 'Unser Amsterdam-Trip', url }); return; } await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch (e) { /* abgebrochen */ }
+  };
+
   // ---------- Tabs ----------
-  const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'album', 'info'];
+  const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'album', 'info', 'rueckblick'];
   function switchTab(tab) {
     if (!TABS.includes(tab)) tab = 'plan';
     const changed = ui.tab !== tab; ui.tab = tab;
@@ -1874,6 +1946,7 @@
     initDepSearch(); depTimer(tab === 'oev');
     if (tab === 'info') { loadTrash(); renderPush(); }
     if (tab === 'album') loadStorage();
+    if (tab === 'rueckblick') renderReview();
     if (tab === 'wetter') setTimeout(renderWx, 40);
     renderWxChip();
     if (changed) { const nav = document.querySelector('.nav'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: 'smooth' }); }
@@ -1883,7 +1956,7 @@
   function renderAll() {
     const drafts = {}; let focusId = null;
     document.querySelectorAll('.cform input[name=c]').forEach((i) => { const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (m && i.value) drafts[m[1]] = i.value; if (m && document.activeElement === i) focusId = m[1]; });
-    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum(); renderQuick(); renderPolls(); renderPack(); renderWxChip();
+    renderCountdown(); renderDay(); renderChecklist(); renderFood(); renderNight(); renderSharedBudget(); renderInfos(); renderCrew(); renderAlbum(); renderQuick(); renderPolls(); renderPack(); renderWxChip(); renderRounds(); if (ui.tab === 'rueckblick') renderReview();
     document.querySelectorAll('.cform input[name=c]').forEach((i) => {
       const m = i.form.getAttribute('onsubmit').match(/'([^']+)'/); if (!m) return;
       if (drafts[m[1]]) i.value = drafts[m[1]];

@@ -595,3 +595,27 @@ a.chip.star:hover { filter: brightness(.95); }
 .cdseg { display: grid; justify-items: center; gap: 2px; min-width: 46px; }
 .cdseg b { font-family: 'Archivo', sans-serif; font-weight: 800; font-size: clamp(30px, 5vw, 44px); line-height: 1; font-variant-numeric: tabular-nums; }
 .cdseg span { font-size: 12px; font-weight: 600; opacity: .85; }
+
+/* Runden-Zähler */
+.quickbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.qbtn { font-size: 12px; padding: 10px 2px; }
+.rnext { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); }
+.rnext > .ic { color: var(--warn); }
+.rnext span { flex: 1; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); gap: 8px; }
+.rcard { position: relative; overflow: hidden; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); }
+.rcard.next { border-color: var(--warn); }
+.rcard .rn { font-family: Archivo, sans-serif; font-size: 32px; font-weight: 800; line-height: 1; }
+.rcard i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--warn); }
+.rcard .radd { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--red); }
+.rlist { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; background: var(--paper); }
+.rrow { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rrow:last-child { border-bottom: 0; }
+
+/* Rückblick */
+.revhero { border-radius: 18px; padding: 28px 22px; background: linear-gradient(135deg, var(--red), #7C3AED); color: #fff; margin-bottom: 16px; }
+.revhero .kicker { font-size: 13px; font-weight: 700; opacity: .9; }
+.revhero h2 { font-family: Archivo, sans-serif; font-size: clamp(34px, 6vw, 56px); margin: 6px 0 4px; line-height: 1; }
+.revhero p { margin: 0; opacity: .9; }
+.revtiles { grid-template-columns: repeat(auto-fill, minmax(min(46%, 170px), 1fr)) !important; margin-bottom: 18px; }
+.revspots { margin: 0 0 18px; padding-left: 22px; display: grid; gap: 6px; }
