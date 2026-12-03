@@ -1,5 +1,5 @@
 // Offline-Modus: App-Dateien, zuletzt geladene Daten, Bilder und Kartenkacheln werden zwischengespeichert.
-const V = 'amsti-v6';
+const V = 'amsti-v7';
 const SHELL = ['/', '/index.html', '/app.js', '/styles.css', '/manifest.webmanifest', '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css', '/vendor/MarkerCluster.Default.css', '/vendor/chart.umd.js', '/vendor/fonts/archivo.woff2', '/vendor/fonts/inter.woff2', '/images/hero.jpg', '/images/icon-192.png'];
 const DATA_FIRST = ['/api/state']; // immer frisch, offline letzter Stand
 const SWR = ['/api/places', '/api/weather', '/api/fx', '/api/gplace', '/api/route', '/api/preview'];

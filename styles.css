@@ -572,3 +572,9 @@ a.chip.star:hover { filter: brightness(.95); }
 .stleg span { display: inline-flex; align-items: center; gap: 6px; }
 .stleg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 #storage-panel .btn[disabled] { opacity: .5; }
+
+/* Google-Drive-Ordner für Originale */
+.drivecard { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper-2); color: var(--ink); text-decoration: none; }
+.drivecard > .ic-l { color: var(--canal); flex: none; }
+.drivecard span { flex: 1; display: grid; gap: 2px; }
+.drivecard small { color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
