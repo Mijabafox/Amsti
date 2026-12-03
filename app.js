@@ -558,7 +558,7 @@
       kicker = ic('sparkles') + 'Countdown';
       title = `Erster Stopp: Freitag ${esc(first.time)}`;
       meta = `${esc(first.name)} · Checkliste ${done}/${total} erledigt`;
-      acts = `<button class="btn" onclick="switchTab('plan');document.getElementById('checklist').scrollIntoView({behavior:'smooth'})">${ic('list-checks')}Checkliste</button><a class="btn red" target="_blank" rel="noopener" href="${esc(gDir('', first.q || first.name))}">${ic('navigation')}Route zum Hotel</a>`;
+      acts = `<button class="btn" onclick="switchTab('plan');document.getElementById('checklist').scrollIntoView({behavior:'smooth'})">${ic('list-checks')}Checkliste</button><a class="btn red" target="_blank" rel="noopener" href="${esc(gDir('', first.q || first.name))}">${ic('navigation')}Route zum ersten Stopp</a>`;
     } else if (nextIdx === -1) {
       kicker = ic('star') + 'Das wars';
       title = 'Gute Heimreise!'; meta = 'Kommentiert noch eure Highlights bei den Stopps.'; acts = '';
@@ -600,7 +600,7 @@
   const isoLocal = (m) => new Date(m * 60000).toISOString().slice(0, 16) + ':00';
   function legsSection(stops) {
     const legs = [];
-    for (let i = 1; i < stops.length; i++) legs.push({ a: stops[i - 1], b: stops[i], t: stopMin(stops[i]) - 5, by: 'arrive', label: 'Ankunft bis ' + stops[i].time });
+    for (let i = 1; i < stops.length; i++) if (!stops[i - 1].flight && !stops[i].flight && !stops[i].offmap) legs.push({ a: stops[i - 1], b: stops[i], t: stopMin(stops[i]) - 5, by: 'arrive', label: 'Ankunft bis ' + stops[i].time });
     const last = stops[stops.length - 1];
     if (last && ui.day !== 'mon') legs.push({ a: last, b: { name: 'Hotel (ibis City West)', q: HOTEL.q, lat: HOTEL.lat, lng: HOTEL.lng }, t: stopMin(last) + 150, by: 'depart', label: 'Heimweg, Abfahrt ca. ' + hm(stopMin(last) + 150), home: true });
     const rows = legs.map((L) => {
@@ -654,7 +654,8 @@
             ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
             ${siteOf(s) ? `<div class="menuex" data-pv="menu" data-url="${esc(siteOf(s))}"></div>` : ''}
             ${photoStrip(s)}
-            ${prev ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
+            ${s.flight ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="https://www.flightradar24.com/data/flights/${esc(String(s.flight).toLowerCase())}">${ic('clock')}Flugstatus live</a>` : ''}
+            ${prev && !prev.flight && !s.flight && !s.offmap && !prev.offmap ? `<a class="btn sm red" style="margin-bottom:10px" target="_blank" rel="noopener" href="${esc(gDir(prev.q || prev.name, s.q || s.name))}">${ic('navigation')}Route von ${esc(prev.name.length > 26 ? prev.name.slice(0, 26) + '…' : prev.name)}</a>` : ''}
           </div>${photo(s, 'thumb') || `<div class="thumbw pvthumb" data-pv="thumb" data-gp="img" data-gp-kind="thumb" data-q="${esc(gq(s))}" ${geo(s)} data-url="${esc(siteOf(s))}"></div>`}</div>
           ${socialBar(s, 'plan')}
         </div>
@@ -883,7 +884,7 @@
     return maps[k];
   }
   function pointsFor(k) {
-    if (k === 'plan') { const pq = (ui.q.plan || '').trim().toLowerCase(); const st = pq ? allStops().filter((s) => pq.split(/\s+/).every((w) => (hay(s) + ' ' + DAYS[s.day].label + ' ' + s.time).toLowerCase().includes(w))) : dayStops(ui.day); return st.map((s, i) => ({ it: s, label: String(i + 1), color: '#D2001F' })); }
+    if (k === 'plan') { const pq = (ui.q.plan || '').trim().toLowerCase(); const st = pq ? allStops().filter((s) => pq.split(/\s+/).every((w) => (hay(s) + ' ' + DAYS[s.day].label + ' ' + s.time).toLowerCase().includes(w))) : dayStops(ui.day); return st.map((s, i) => ({ it: s, label: String(i + 1), color: '#D2001F' })).filter((p) => !p.it.offmap); }
     if (k === 'food') return filteredFood().map((s) => ({ it: s, label: '•', color: FOOD_COL[s.cat] || '#D2001F' }));
     return filteredAdult().map((s) => ({ it: s, label: 'R', color: '#9D174D' })).concat(filteredShops().map((s) => ({ it: s, label: 'C', color: '#13804B' })))
       .concat(filteredClubs().map((s) => ({ it: s, label: s.age === '21plus' ? '21' : '18', color: s.age === '21plus' ? '#141414' : '#7C3AED' })));

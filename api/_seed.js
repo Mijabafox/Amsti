@@ -320,7 +320,24 @@ const v9 = {
   ]
 };
 
+// Version 10: Hin- und Rückflug (KLM-Buchungsmail vom 13.11.2026) + Wege Flughafen <-> Hotel
+const KLM = 'KLM-Buchungsbestätigung';
+const BSL = 'EuroAirport Basel Mulhouse Freiburg';
+const v10 = {
+  add: [
+    { id: 'fl_00', type: 'stop', day: 'fri', time: '12:00', name: 'Am EuroAirport Basel sein', area: 'Basel', offmap: true, price: '', desc: 'KLM empfiehlt 2 Std. vor Abflug am Flughafen. Online-Check-in vorher in der KLM-App erledigen, Bordkarte aufs Handy. Handgepäck bis 55 × 35 × 25 cm und 12 kg (kann man gratis aufgeben) plus ein persönlicher Gegenstand (40 × 30 × 15 cm). Laut Buchung beim Check-in oder am Gate den Studentenausweis zeigen.', q: BSL },
+    { id: 'fl_01', type: 'stop', day: 'fri', time: '14:00', name: 'Hinflug KL1946 Basel → Amsterdam', area: 'Flug', flight: 'KL1946', offmap: true, price: '', priceSrc: KLM, desc: 'Abflug 14:00 in Basel (BSL), Landung 15:35 in Schiphol (AMS). Flugdauer 1h35, Embraer 190, Economy. Gate und Verspätungen: Knopf «Flugstatus live» oder KLM-App.', q: BSL },
+    { id: 'fl_02', type: 'stop', day: 'fri', time: '15:45', name: 'Ankunft Schiphol → Zug nach Sloterdijk', area: 'Schiphol', price: 'ca. 5–6 €', priceSrc: 'Schätzung, im NS- oder 9292-Planer prüfen', desc: 'Nach der Landung den Schildern «Treinen / Trains» folgen. Sprinter oder Intercity Richtung Amsterdam Centraal bis Amsterdam Sloterdijk (ca. 10–15 Min.). Einfach die Bankkarte oder das Handy beim Eingang ans Lesegerät halten und beim Aussteigen wieder (OVpay). Das GVB-72h-Ticket gilt NICHT für den Zug von Schiphol. Ab Sloterdijk zu Fuss oder mit Bus 22 zum Hotel.', q: 'Schiphol Airport Station, Amsterdam', lat: 52.3092, lng: 4.7621 },
+    { id: 'fl_10', type: 'stop', day: 'mon', time: '13:15', name: 'Gepäck holen & ab nach Schiphol', area: 'Sloterdijk', price: 'ca. 5–6 €', priceSrc: 'Schätzung, im NS- oder 9292-Planer prüfen', desc: 'Koffer an der Hotel-Rezeption bzw. im Schliessfach holen. Von Station Sloterdijk fährt alle paar Minuten ein Zug nach Schiphol (ca. 10–15 Min.), wieder mit Bankkarte/Handy ein- und auschecken.', q: 'Station Amsterdam Sloterdijk', lat: 52.3889, lng: 4.8378 },
+    { id: 'fl_11', type: 'stop', day: 'mon', time: '14:10', name: 'Am Flughafen Schiphol sein', area: 'Schiphol', price: '', desc: '2 Std. vor Abflug (KLM-Empfehlung). Schiphol ist gross und die Sicherheitskontrolle kann dauern. Online-Check-in für den Rückflug vorher in der KLM-App machen.', q: 'Schiphol Airport, Amsterdam', lat: 52.3105, lng: 4.7683 },
+    { id: 'fl_12', type: 'stop', day: 'mon', time: '16:10', name: 'Rückflug KL1947 Amsterdam → Basel', area: 'Flug', flight: 'KL1947', price: '', priceSrc: KLM, desc: 'Abflug 16:10 in Schiphol (AMS), Landung 17:25 in Basel (BSL). Flugdauer 1h15, Embraer 175, Economy. Tot ziens Amsterdam!', q: 'Schiphol Airport, Amsterdam', lat: 52.3105, lng: 4.7683 },
+    { id: 'ck_10', type: 'check', text: 'Online-Check-in KLM (Hinflug KL1946, ist offen) + Bordkarte aufs Handy', done: false, order: 1 },
+    { id: 'ck_11', type: 'check', text: 'Studentenausweis einpacken: laut KLM-Buchung beim Check-in/Gate vorzeigen', done: false, order: 2 }
+  ],
+  patch: { st_00: { time: '16:30' } }
+};
+
 // Jedes Foto ist ein eigener Nachtrag, damit später ergänzte Fotos automatisch ankommen.
 const photoVersions = Object.fromEntries(Object.entries(photos).map(([id, p]) => ['photo-' + id, { patch: { [id]: p } }]));
 
-module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7, 8: v8, 9: v9 }, photoVersions);
+module.exports = Object.assign({ 1: items, 2: budget, 3: v3, 4: v4, 6: v6, 7: v7, 8: v8, 9: v9, 10: v10 }, photoVersions);
