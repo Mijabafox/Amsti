@@ -587,3 +587,11 @@ a.chip.star:hover { filter: brightness(.95); }
 .albumgrid .uploading::after, .phstrip .uploading::after { content: ''; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; border-top-color: transparent; animation: spin .8s linear infinite; }
 .voice.uploading { opacity: .7; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Flug-Countdown */
+.countdown.cd { display: inline-grid; gap: 8px; align-items: start; }
+.cdlab { font-size: 13px; font-weight: 700; opacity: .9; }
+.cdrow { display: flex; gap: 14px; }
+.cdseg { display: grid; justify-items: center; gap: 2px; min-width: 46px; }
+.cdseg b { font-family: 'Archivo', sans-serif; font-weight: 800; font-size: clamp(30px, 5vw, 44px); line-height: 1; font-variant-numeric: tabular-nums; }
+.cdseg span { font-size: 12px; font-weight: 600; opacity: .85; }

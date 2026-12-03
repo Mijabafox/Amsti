@@ -560,11 +560,38 @@
     const first = stops[0]; const last = stops[stops.length - 1];
     let html = '';
     const startMin = Date.UTC(2026, 11, 4) / 60000;
+    const fl = flightCd();
+    if (fl) { cdTick(); return renderToday(stops, now, first); }
     if (now < startMin) { const d = Math.ceil((startMin - now) / 1440); html = `<b>${d}</b><span>${d === 1 ? 'Tag' : 'Tage'} bis Amsterdam</span>`; }
     else if (!last || now <= stopMin(last) + 240) { const day = Math.min(4, Math.floor((now - startMin) / 1440) + 1); html = `<b>Tag ${day}</b><span>von 4 – geniesst es</span>`; }
     else html = '<b>Tot ziens</b><span>bis zum nächsten Mal</span>';
-    $('countdown').innerHTML = html;
+    $('countdown').classList.remove('cd'); cdSig = ''; $('countdown').innerHTML = html;
     renderToday(stops, now, first);
+  }
+
+  // Countdown bis zum Abflug, sekundengenau. Amsterdam und Basel liegen im Dezember beide auf UTC+1.
+  const flightUtc = (f) => { const [y, m, d] = DAYS[f.day].date.split('-').map(Number); const [hh, mm] = String(f.time).split(':').map(Number); return Date.UTC(y, m - 1, d, hh - 1, mm); };
+  function flightCd() {
+    const fls = allStops().filter((s) => s.flight).map((f) => ({ f, at: flightUtc(f) })).sort((a, b) => a.at - b.at);
+    const out = fls[0]; const back = fls[fls.length - 1];
+    if (out && Date.now() < out.at) return { ...out, label: 'Hinflug' };
+    if (back && back !== out && Date.now() < back.at && back.at - Date.now() < 24 * 3600000) return { ...back, label: 'Rückflug' };
+    return null;
+  }
+  let cdTimer = null; let cdSig = '';
+  function cdTick() {
+    const el = $('countdown'); if (!el) return;
+    const fl = flightCd();
+    if (!fl) { clearInterval(cdTimer); cdTimer = null; cdSig = ''; renderCountdown(); return; }
+    const ms = Math.max(0, fl.at - Date.now()); const t = Math.floor(ms / 1000);
+    const parts = [[Math.floor(t / 86400), 'Tage'], [Math.floor(t / 3600) % 24, 'Std.'], [Math.floor(t / 60) % 60, 'Min.'], [t % 60, 'Sek.']];
+    const sig = fl.f.id;
+    if (cdSig !== sig) {
+      cdSig = sig; el.classList.add('cd');
+      el.innerHTML = `<div class="cdlab">${fl.label} ${esc(fl.f.flight)} · ${esc(DAYS[fl.f.day].short)} ${esc(fl.f.time)} Uhr</div><div class="cdrow">${parts.map(([, l], i) => `<div class="cdseg"><b data-i="${i}"></b><span>${l}</span></div>`).join('')}</div>`;
+    }
+    parts.forEach(([v], i) => { const b = el.querySelector(`b[data-i="${i}"]`); const txt = String(v).padStart(i ? 2 : 1, '0'); if (b && b.textContent !== txt) b.textContent = txt; });
+    if (!cdTimer) cdTimer = setInterval(cdTick, 1000);
   }
 
   function renderToday(stops, now, first) {
