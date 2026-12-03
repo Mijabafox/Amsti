@@ -60,6 +60,7 @@ async function ensureSeeds() {
     addsOf(v).forEach((it) => cmds.push(['HSETNX', KEY, it.id, JSON.stringify(it)]));
     Object.entries(patchOf(v)).forEach(([id, p]) => patches.push([id, p]));
   });
+  if (cmds.length) await redis(cmds);
   // Ersetzte Einträge in den Papierkorb legen (lassen sich 30 Tage zurückholen)
   if (removes.length) {
     const [vals] = await redis([['HMGET', KEY, ...removes]]);
@@ -68,7 +69,6 @@ async function ensureSeeds() {
     mv.push(['HDEL', KEY, ...removes]);
     await redis(mv);
   }
-  if (cmds.length) await redis(cmds);
   if (patches.length) {
     const cur = await redis(patches.map(([id]) => ['HGET', KEY, id]));
     const sets = [];
