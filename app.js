@@ -201,7 +201,8 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
       banner(j.storage === 'memory' ? 'Testmodus: Daten liegen nur im Arbeitsspeicher und gehen beim Neustart verloren.' : '');
-      const json = JSON.stringify(j.items);
+      // Server liefert die Einträge in wechselnder Reihenfolge: sortiert vergleichen, sonst wird alle 5 Sek. alles neu gezeichnet
+      const json = JSON.stringify(j.items.slice().sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
       if (json !== lastJson) { lastJson = json; items = Object.fromEntries(j.items.map((i) => [i.id, i])); applyQueue(); applyPending(); renderAll(); }
       if (r.headers.get('x-offline')) { const d = r.headers.get('date'); setSync(false, 'Offline' + (d ? ' · Stand ' + new Date(d).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '')); $('sync').className = 'sync off'; }
       else { if (pending.size) syncState(); else setSync(true, 'Live'); flushQueue(); }

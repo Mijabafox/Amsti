@@ -94,7 +94,7 @@ async function getAll() {
   for (let i = 1; i < (flat || []).length; i += 2) {
     try { list.push(JSON.parse(flat[i])); } catch (e) { /* kaputter Eintrag */ }
   }
-  return list;
+  return list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)); // feste Reihenfolge
 }
 
 async function put(item) {
