@@ -381,12 +381,6 @@
 
   <dialog id="lb" class="lb" onclick="if(event.target===this)this.close()"><div id="lb-in"></div></dialog>
   <input type="file" id="photo-in" accept="image/*" multiple hidden />
-  <button class="chatfab" id="chat-fab" onclick="chatOpen()" aria-label="Amsterdam-Chatbot öffnen"><svg class="ic ic-l"><use href="#i-message-circle"/></svg><span>Frag mich</span></button>
-  <div class="chatpanel" id="chat" hidden role="dialog" aria-label="Amsterdam-Chatbot">
-    <div class="chathead"><div><b>Amsterdam-Bot</b><small>Weiss alles, sucht live im Internet</small></div><button class="iconbtn" onclick="chatClear()" aria-label="Chat leeren" title="Chat leeren"><svg class="ic ic-s"><use href="#i-trash-2"/></svg></button><button class="iconbtn" onclick="chatClose()" aria-label="Schliessen"><svg class="ic ic-s"><use href="#i-x"/></svg></button></div>
-    <div class="chatlog" id="chat-log"></div>
-    <form class="chatform" onsubmit="chatSend(event)"><textarea id="chat-in" rows="1" placeholder="Frag mich alles über Amsterdam …" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();chatSend();}"></textarea><button class="btn red" id="chat-send" aria-label="Senden"><svg class="ic ic-s"><use href="#i-send"/></svg></button></form>
-  </div>
   <dialog id="sos" class="sosdlg" onclick="if(event.target===this)this.close()"><div id="sos-in"></div></dialog>
   <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
   <div class="toast" id="toast" hidden></div>

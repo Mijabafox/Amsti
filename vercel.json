@@ -12,9 +12,6 @@
     "api/departures.js": {
       "maxDuration": 60
     },
-    "api/chat.js": {
-      "maxDuration": 60
-    },
     "api/misc.js": {
       "maxDuration": 30
     }

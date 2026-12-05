@@ -1932,66 +1932,6 @@
     try { if (navigator.share) { await navigator.share({ title: 'Unser Amsterdam-Trip', url }); return; } await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch (e) { /* abgebrochen */ }
   };
 
-  // ---------- Chatbot ----------
-  const chat = { msgs: store.get('ams_chat', []), busy: false };
-  const CHAT_TIPS = ['Welcher Coffeeshop ist nah beim Hotel?', 'Was muss ich im Rotlichtviertel beachten?', 'Wie stark sind Edibles und wie dosiere ich?', 'Wo gibt es jetzt noch was zu essen?', 'Wie komme ich nachts ins Hotel?', 'Was läuft heute Abend an Partys?'];
-  // Mini-Markdown: fett, kursiv, Links, Listen, Absätze (alles vorher escaped)
-  function md(s) {
-    let h = esc(s);
-    h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<i>$2</i>');
-    h = h.replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>');
-    h = h.replace(/(?:^|\n)((?:[-•*] .+(?:\n|$))+)/g, (m, block) => '\n<ul>' + block.trim().split('\n').map((l) => '<li>' + l.replace(/^[-•*] /, '') + '</li>').join('') + '</ul>\n');
-    h = h.replace(/(?:^|\n)((?:\d+\. .+(?:\n|$))+)/g, (m, block) => '\n<ol>' + block.trim().split('\n').map((l) => '<li>' + l.replace(/^\d+\. /, '') + '</li>').join('') + '</ol>\n');
-    return h.split(/\n{2,}/).map((p) => (/^\s*<(ul|ol)>/.test(p) ? p : '<p>' + p.replace(/\n/g, '<br>') + '</p>')).join('');
-  }
-  function chatRender(scroll) {
-    const log = $('chat-log'); if (!log) return;
-    log.innerHTML = chat.msgs.length ? chat.msgs.map((m) => `<div class="cmsg ${m.role === 'user' ? 'me' : 'bot'} ${m.err ? 'err' : ''}">${m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : md(m.content || '') || (m.searching ? '' : '…')}${m.searching ? `<div class="csearch">${ic('compass')}Sucht im Internet …</div>` : ''}${m.sources && m.sources.length ? `<div class="csrc">${m.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(String(s.title).slice(0, 60))}</a>`).join('')}</div>` : ''}</div>`).join('')
-      : `<div class="cwelcome"><b>Frag mich alles über Amsterdam</b><p>Essen, Bars, Clubs, Coffeeshops, Rotlicht, ÖV, Regeln, Notfälle. Ich suche bei Bedarf live im Internet und kenne euren Tagesplan.</p><div class="ctips">${CHAT_TIPS.map((t) => `<button onclick="chatAsk(this.textContent)">${esc(t)}</button>`).join('')}</div></div>`;
-    if (scroll !== false) log.scrollTop = log.scrollHeight;
-  }
-  window.chatOpen = async () => {
-    if (!(await askName(false))) return;
-    if (!pin && !(await askPin())) return;
-    $('chat').hidden = false; document.body.classList.add('chat-open'); chatRender(); setTimeout(() => $('chat-in').focus(), 50);
-  };
-  window.chatClose = () => { $('chat').hidden = true; document.body.classList.remove('chat-open'); };
-  window.chatClear = () => { if (chat.busy) return; chat.msgs = []; store.set('ams_chat', []); chatRender(); };
-  window.chatAsk = (q) => { $('chat-in').value = q; chatSend(); };
-  window.chatSend = async (ev) => {
-    if (ev) ev.preventDefault();
-    const inp = $('chat-in'); const q = inp.value.trim(); if (!q || chat.busy) return;
-    if (!navigator.onLine) { toast('Der Chatbot braucht Internet'); return; }
-    inp.value = ''; chat.busy = true; $('chat-send').disabled = true;
-    chat.msgs.push({ role: 'user', content: q });
-    const bot = { role: 'assistant', content: '', sources: [] }; chat.msgs.push(bot); chatRender();
-    const history = chat.msgs.filter((m) => m !== bot && !m.err && m.content).slice(-12).map((m) => ({ role: m.role, content: m.content }));
-    try {
-      const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crew-pin': pin }, body: JSON.stringify({ messages: history }) });
-      if (!r.ok) { const j = await r.json().catch(() => ({})); if (r.status === 401) { pin = ''; store.set('ams_pin', ''); } throw new Error(j.error || 'Fehler ' + r.status); }
-      const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = ''; let last = 0;
-      for (;;) {
-        const { value, done } = await reader.read(); if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const ln = buf.slice(0, i); buf = buf.slice(i + 1); if (!ln.trim()) continue;
-          let e; try { e = JSON.parse(ln); } catch (x) { continue; }
-          if (e.t === 'text') { bot.content += e.d; bot.searching = false; }
-          else if (e.t === 'search') bot.searching = true;
-          else if (e.t === 'sources') bot.sources = e.list || [];
-          else if (e.t === 'error') { bot.content += (bot.content ? '\n\n' : '') + e.d; bot.err = !bot.content || bot.content === e.d; }
-        }
-        if (Date.now() - last > 80) { last = Date.now(); chatRender(); }
-      }
-      if (!bot.content) { bot.content = 'Keine Antwort erhalten, versuch es nochmal.'; bot.err = true; }
-    } catch (err) { bot.content = err.message; bot.err = true; }
-    bot.searching = false; chat.busy = false; $('chat-send').disabled = false;
-    chat.msgs = chat.msgs.slice(-40); store.set('ams_chat', chat.msgs.map((m) => ({ role: m.role, content: m.content, sources: m.sources, err: m.err })));
-    chatRender();
-  };
-
   // ---------- Tabs ----------
   const TABS = ['plan', 'food', 'night', 'oev', 'wetter', 'budget', 'album', 'info', 'rueckblick'];
   function switchTab(tab) {
